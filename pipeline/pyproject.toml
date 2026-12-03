@@ -1,0 +1,8 @@
+[project]
+name = "connection-window-pipeline"
+version = "0.0.0"
+description = "BTS on-time data loading and SQL for the Connection Window comparison."
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=1.1",
+]
