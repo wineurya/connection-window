@@ -1,0 +1,29 @@
+# Dependencies and build output
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Raw BTS downloads and local databases (never commit)
+pipeline/data/raw/*
+!pipeline/data/raw/.gitkeep
+pipeline/data/db/*
+!pipeline/data/db/.gitkeep
+*.zip
+*.duckdb
+*.duckdb.wal
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

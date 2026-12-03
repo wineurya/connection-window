@@ -1,0 +1,49 @@
+/* Minimal, fluid baseline. Must stay usable from Chrome side-panel width
+   (~320px) up to a full standalone page. Visual design comes later. */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.25rem 1rem;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.5rem;
+}
+
+.lede {
+  margin: 0 0 1.5rem;
+  opacity: 0.8;
+}
+
+.status {
+  padding: 1rem;
+  border: 1px dashed currentColor;
+  border-radius: 0.5rem;
+  opacity: 0.85;
+}
+
+.status h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.status p {
+  margin: 0;
+}

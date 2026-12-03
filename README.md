@@ -1,0 +1,183 @@
+# Connection Window
+
+A price-first flight comparison tool. A traveler has two itineraries that share
+the same inbound flight into **ATL**. One fare is cheaper and may leave less
+connection time. Connection Window pairs the **fare difference** with how often
+comparable historical arrivals would have left **less than the traveler's own
+minimum buffer** before the next scheduled departure.
+
+The first surface is a shareable standalone comparison page that also works at
+Chrome side-panel width. Travelers enter two quoted itinerary totals (same
+currency, same passenger count, same cabin) and each option's scheduled layover
+length, then set their minimum buffer.
+
+Arrival history comes from public BTS Reporting Carrier On-Time Performance
+data. Automatic fare lookup (SerpApi) and a Google Flights Chrome side panel are
+possible later integrations; the historical calculation does not depend on
+where a quote came from.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `web/` | React + TypeScript + Vite. Currently a minimal page with a data-pending state. |
+| `pipeline/` | Python + DuckDB. Loading BTS data and the SQL that drives the comparison. |
+| `pipeline/sql/` | Comparison SQL (first query is the milestone below). |
+| `pipeline/scripts/check_duckdb.py` | `SELECT 1` smoke check. |
+| `pipeline/data/raw/` | Put downloaded BTS ZIP/CSV files here. Git-ignored. |
+| `pipeline/data/db/` | Local `.duckdb` files. Git-ignored. |
+| `docs/apis.md` | Data sources and APIs, keys, and when each is needed. |
+
+## Setup and run
+
+Requires Node 20+ and Python 3.11+. Commands are run from the repo root unless
+noted.
+
+### Web
+
+```sh
+cd web
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # type-check + production build to web/dist
+```
+
+These are the same in Windows PowerShell.
+
+### Pipeline (DuckDB)
+
+macOS / Linux:
+
+```sh
+cd pipeline
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python scripts/check_duckdb.py
+```
+
+Windows PowerShell:
+
+```powershell
+cd pipeline
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python scripts\check_duckdb.py
+```
+
+If PowerShell blocks `Activate.ps1`, skip activation and call the venv's Python
+directly: `.\.venv\Scripts\python.exe scripts\check_duckdb.py`.
+
+Expected output: `DuckDB <version> OK: SELECT 1 -> 1`.
+
+Dependencies are declared in `pipeline/pyproject.toml`, mirrored in
+`pipeline/requirements.txt`.
+
+## Data
+
+Download a BTS monthly ZIP and place it in `pipeline/data/raw/` (unzipped CSV
+next to it is fine). Raw files and `.duckdb` databases are git-ignored.
+
+- Starter month: [BTS January 2025 starter ZIP](https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_1.zip)
+- Field definitions: [BTS on-time field dictionary](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ)
+
+Fields the comparison relies on: `FlightDate`, `Origin`, `Dest`, `CRSArrTime`
+(scheduled arrival, local time, `hhmm`), `ArrDelay` (signed minutes; negative =
+early), `Cancelled`, `Diverted`. Confirm names against the dictionary and the
+CSV header when you load your month.
+
+DuckDB can query the CSV directly, e.g.
+`SELECT * FROM read_csv_auto('data/raw/<file>.csv') LIMIT 5;`
+
+## The metric
+
+**One source row = one flight leg.**
+
+### Cohort
+
+For a comparison, both options share one cohort of historical inbound flights:
+
+- same inbound **origin** airport,
+- destination **ATL**,
+- scheduled local arrival time (`CRSArrTime`) inside a stated **window**
+  (e.g. 14:00–15:00),
+- over a stated **date range** (e.g. 2025-01-01 to 2025-01-31).
+
+The date range and time window are always reported with the result. Because
+both options take the same inbound flight, they use the **same cohort and the
+same denominator**; only the layover length differs.
+
+### Calculation
+
+```
+remaining_minutes = scheduled_layover_minutes - arrival_delay_minutes
+below_buffer      = remaining_minutes < minimum_buffer_minutes
+```
+
+- `arrival_delay_minutes` is signed `ArrDelay`, so early gate arrivals add time.
+- A flight counts as below buffer only when strictly less than the buffer;
+  exactly equal is not below.
+- Example: a 25-minute delay leaves 20 minutes on a 45-minute layover and 65
+  minutes on a 90-minute layover. With a 25-minute buffer, it counts as below
+  buffer for the 45-minute option only.
+
+### Denominator and exclusions
+
+- **Eligible** = completed arrivals with a valid (non-null) `ArrDelay`.
+- **Excluded and counted separately**, in this order so each row is counted
+  once: cancelled (`Cancelled = 1`), diverted (`Diverted = 1`), then missing
+  `ArrDelay` among the rest.
+- `cohort rows = eligible + cancelled + diverted + missing delay`.
+- An empty eligible set produces an **unavailable** result, not 0%.
+
+### Output (per option)
+
+- traveler-provided fare and scheduled layover,
+- below-buffer count,
+- eligible sample count,
+- below-buffer share (`below / eligible`),
+- date coverage (range and time window), plus exclusion counts.
+
+The trade-off is explained as the **fare difference** alongside the **change in
+below-buffer share**, e.g. "Option A saves $84; in Jan 2025, 18 of 212
+comparable arrivals (8.5%) would have left under 25 minutes, vs 2 of 212 (0.9%)
+for Option B."
+
+The result describes historical time remaining before the next scheduled
+departure. It is not a prediction and not a misconnect probability: it ignores
+gate distance, minimum connection times, and whether the outbound also left
+late.
+
+## First milestone (hands-on)
+
+Not implemented in this scaffold; this is the next task.
+
+1. Download one BTS month into `pipeline/data/raw/` (January 2025 link above).
+2. Pick one inbound route into ATL (one `Origin`) and a scheduled arrival window.
+3. Write `pipeline/sql/first_comparison.sql` that compares a **45-minute**
+   layover with a **90-minute** layover using a **25-minute** buffer.
+4. The query must return, for both options, the **same eligible denominator**
+   and each option's **below-buffer count**, and should report the exclusion
+   counts and date coverage.
+
+Check: the eligible count is identical on both rows, and the 45-minute count is
+greater than or equal to the 90-minute count.
+
+## APIs and keys
+
+See [docs/apis.md](docs/apis.md) for every data source and API the product is
+likely to need, which ones need keys, and when. Only BTS data is needed for the
+first milestone, and it needs no key. For later keys, copy `.env.example` to
+`.env` (git-ignored):
+
+```powershell
+Copy-Item .env.example .env
+```
+
+## Later integrations (not started)
+
+- [SerpApi Google Flights docs](https://serpapi.com/google-flights-api) for automatic fare lookup.
+- [Chrome side-panel docs](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) for showing the comparison beside Google Flights.
+
+Any API keys go in an untracked `.env`; never commit them.

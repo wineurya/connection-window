@@ -1,0 +1,2 @@
+# Mirrors [project.dependencies] in pyproject.toml for plain `pip install -r`.
+duckdb>=1.1
