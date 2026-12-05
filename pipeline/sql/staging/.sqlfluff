@@ -1,0 +1,5 @@
+[sqlfluff]
+# Staging reads raw BTS columns, which are PascalCase (FlightDate, ArrDelay).
+# They keep their source names here so they match the BTS field dictionary;
+# everything downstream uses the snake_case names staging gives them.
+exclude_rules = structure.column_order, capitalisation.identifiers
