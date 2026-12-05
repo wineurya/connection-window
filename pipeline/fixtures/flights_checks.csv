@@ -1,0 +1,11 @@
+FlightDate,Origin,Dest,CRSArrTime,ArrDelay,Cancelled,Diverted,note
+2025-01-01,RDU,ATL,0900,-10,0,0,eligible: early by 10
+2025-01-02,RDU,ATL,0900,20,0,0,eligible: 45 leaves exactly 25 (meets buffer)
+2025-01-03,RDU,ATL,0900,21,0,0,eligible: 45 leaves 24 (below)
+2025-01-04,RDU,ATL,0900,65,0,0,eligible: 90 leaves exactly 25 (meets buffer)
+2025-01-05,RDU,ATL,0900,66,0,0,eligible: 90 leaves 24 (below)
+2025-01-06,RDU,ATL,0900,,1,0,excluded: cancelled
+2025-01-07,RDU,ATL,0900,,0,1,excluded: diverted
+2025-01-08,RDU,ATL,0900,,0,0,excluded: completed but missing ArrDelay
+2025-01-09,CLT,ATL,0900,100,0,0,other route (wrong origin)
+2025-01-10,RDU,CLT,0900,100,0,0,other route (wrong destination)
