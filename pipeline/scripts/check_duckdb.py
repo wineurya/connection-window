@@ -9,7 +9,9 @@ import sys
 try:
     import duckdb
 except ImportError:
-    sys.exit("duckdb is not installed. Activate pipeline/.venv and run: pip install -r requirements.txt")
+    sys.exit(
+        "duckdb is not installed. Activate pipeline/.venv and run: pip install -r requirements.txt"
+    )
 
 result = duckdb.connect(":memory:").execute("SELECT 1").fetchone()
 if result != (1,):
