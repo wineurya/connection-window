@@ -1,0 +1,3 @@
+# Test deps on top of requirements.txt (mirrors [project.optional-dependencies] dev).
+-r requirements.txt
+pytest>=8
