@@ -1,0 +1,24 @@
+[sqlfluff]
+dialect = duckdb
+max_line_length = 100
+# ST06 wants calculated columns after plain ones. Output column order is part
+# of what a query returns (the share sits next to the counts it comes from),
+# so it's set by hand.
+exclude_rules = structure.column_order
+
+# Everything lowercase: keywords, functions, types, literals (null, true) and
+# identifiers. Raw BTS columns are the one exception; see sql/staging/.sqlfluff.
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.identifiers]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.literals]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.types]
+extended_capitalisation_policy = lower
