@@ -19,6 +19,9 @@ jobs:
           cache: pip
           cache-dependency-path: pipeline/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: sqlfluff lint sql
       - run: python scripts/check_duckdb.py
       # BTS data is git-ignored, so the real-month tests skip here; fixtures still run.
       - run: python -m pytest -rs
