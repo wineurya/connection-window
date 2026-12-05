@@ -1,3 +1,6 @@
-# Test deps on top of requirements.txt (mirrors [project.optional-dependencies] dev).
+# Test and lint deps on top of requirements.txt (mirrors [project.optional-dependencies] dev).
+# Linters are pinned so a new release can't fail CI on code that hasn't changed.
 -r requirements.txt
 pytest>=8
+ruff==0.17.6
+sqlfluff==4.6.0
