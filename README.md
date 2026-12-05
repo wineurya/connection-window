@@ -22,8 +22,11 @@ where a quote came from.
 | --- | --- |
 | `web/` | React + TypeScript + Vite. Currently a minimal page with a data-pending state. |
 | `pipeline/` | Python + DuckDB. Loading BTS data and the SQL that drives the comparison. |
-| `pipeline/sql/` | Comparison SQL (first query is the milestone below). |
+| `pipeline/sql/` | Comparison SQL. Queries read the `stg_flights` staging view. |
+| `pipeline/scripts/run_sql.py` | Runs a SQL file against the real month or a fixture. |
 | `pipeline/scripts/check_duckdb.py` | `SELECT 1` smoke check. |
+| `pipeline/fixtures/` | Tiny synthetic CSVs with hand-checked answers. |
+| `pipeline/tests/` | pytest checks for the staging view and queries. |
 | `pipeline/data/raw/` | Put downloaded BTS ZIP/CSV files here. Git-ignored. |
 | `pipeline/data/db/` | Local `.duckdb` files. Git-ignored. |
 | `docs/apis.md` | Data sources and APIs, keys, and when each is needed. |
@@ -149,20 +152,30 @@ departure. It is not a prediction and not a misconnect probability: it ignores
 gate distance, minimum connection times, and whether the outbound also left
 late.
 
-## First milestone (hands-on)
+## First milestone
 
-Not implemented in this scaffold; this is the next task.
+Done: `pipeline/sql/layover_comparison.sql` compares a **45-minute** and a
+**90-minute** layover with a **25-minute** buffer for RDU -> ATL arrivals
+scheduled 08:00-10:00 in January 2025.
 
-1. Download one BTS month into `pipeline/data/raw/` (January 2025 link above).
-2. Pick one inbound route into ATL (one `Origin`) and a scheduled arrival window.
-3. Write `pipeline/sql/first_comparison.sql` that compares a **45-minute**
-   layover with a **90-minute** layover using a **25-minute** buffer.
-4. The query must return, for both options, the **same eligible denominator**
-   and each option's **below-buffer count**, and should report the exclusion
-   counts and date coverage.
+| Layover | Eligible | Below buffer | Share |
+| ---: | ---: | ---: | ---: |
+| 45 min | 74 | 10 | 13.5% |
+| 90 min | 74 | 4 | 5.4% |
 
-Check: the eligible count is identical on both rows, and the 45-minute count is
-greater than or equal to the 90-minute count.
+In words: in Jan 2025, 10 of 74 comparable morning RDU arrivals (13.5%) would
+have left under 25 minutes on a 45-minute layover, vs 4 of 74 (5.4%) on a
+90-minute one. 3 cancelled flights were excluded.
+
+Run it, and the tests, from `pipeline/`:
+
+```powershell
+python scripts\run_sql.py sql\layover_comparison.sql
+python -m pytest
+```
+
+See [pipeline/sql/README.md](pipeline/sql/README.md) for the staging layer, the
+fixture cases, linting, and the exact source file the numbers come from.
 
 ## APIs and keys
 
