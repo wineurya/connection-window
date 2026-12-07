@@ -27,11 +27,12 @@ python scripts\run_sql.py sql\layover_comparison.sql
 | `real` (default) | `data/raw/ontime_2025_01.csv` | BTS January 2025 (git-ignored) |
 | `checks` | `fixtures/flights_checks.csv` | Synthetic boundary cases |
 | `zero` | `fixtures/flights_zero_eligible.csv` | Synthetic route with no eligible arrivals |
-| `year` | `data/raw/ontime_2025_*.csv` (must be all 12) | BTS January to December 2025 (git-ignored) |
+| `year` | `data/parquet/ontime_2025_*.parquet` (must be all 12) | BTS January to December 2025 (git-ignored) |
 | `hubs` | `fixtures/flights_hubs.csv` | Synthetic airports for the hub queries |
 
-`python scripts\fetch_bts.py 2025` downloads and unpacks the months that aren't
-in `data/raw/` yet. A full-year query reads about 3 GB of CSV, roughly 30 seconds.
+`python scripts\fetch_bts.py 2025` downloads the months that aren't in
+`data/raw/` yet and writes a Parquet copy of each to `data/parquet/`. The year
+reads from Parquet: 169 MB instead of 3.2 GB of CSV, and under a second to scan.
 
 ## hub_summary.sql and hub_layover_curve.sql
 
@@ -146,20 +147,7 @@ sqlfluff lint sql
 
 ## Source record (2025)
 
-Downloaded 2026-12-07 with `scripts/fetch_bts.py`; each CSV is the one file in
-its ZIP, saved as `data/raw/ontime_2025_MM.csv`. ZIP SHA-256:
-
-| Month | SHA-256 |
-| --- | --- |
-| 01 | `868387dcedaef1b8d8392e608e642219fde50d594c3cf2094aec858167629ccf` |
-| 02 | `12dc8dbdb3c8b3c20d4c00a8b188196ae202f781a8760871ae502a9c733d0ecd` |
-| 03 | `9c80fbc2112cdbf3f0613ec2001ba019b3ad75511cd69657080736e7eda9cef4` |
-| 04 | `f3718431e988e2afd53a1714dfca37f67355b6fc06b02eb506bffa39300d608c` |
-| 05 | `17c3419d7169b313b2bc8ddd3fd57e1e2d4d959c35f2da17f6a5610d4bac7d63` |
-| 06 | `087b75e4e059516ca1181e58955d062f341933adb2706e5b2404ed10c9ecbdc6` |
-| 07 | `74309a3a734d5104b4c212390c06eb3acacff15124b9cea49ba7d69a609a0d19` |
-| 08 | `405668b8a807266236a635efbc1e9364abfb756db1a5c895e45abc9c7b7684f1` |
-| 09 | `adc722b1c14944451b20ddcdbeec69bbc092310ab8044f758b8f4b82fde8d017` |
-| 10 | `05d14d3fd67fa3e04b97c4d6bc7386f4a6c1cda13d2506cf0e9f0a6c620ed111` |
-| 11 | `6d5b68eea3ebb25f3cb2843e701a6c809b5455301b3bbd7802a20d522ed770c8` |
-| 12 | `a2af96d186bc9997fef47382b8589198281c9a722286d88f30032af8ee7dcd0f` |
+Downloaded 2026-12-07 with `scripts/fetch_bts.py`. The SHA-256 of every ZIP is
+in [`data/SHA256SUMS`](../data/SHA256SUMS); the script checks each download
+against it, and `sha256sum -c ../SHA256SUMS` from `data/raw/` checks them by
+hand. 7,001,619 rows across the twelve months.

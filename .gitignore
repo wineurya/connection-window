@@ -8,12 +8,15 @@ web/dist/
 __pycache__/
 *.pyc
 
-# Raw BTS downloads and local databases (never commit)
+# Raw BTS downloads, their Parquet copies and local databases (never commit)
 pipeline/data/raw/*
 !pipeline/data/raw/.gitkeep
 pipeline/data/db/*
 !pipeline/data/db/.gitkeep
+pipeline/data/parquet/*
+!pipeline/data/parquet/.gitkeep
 *.zip
+*.parquet
 *.duckdb
 *.duckdb.wal
 
