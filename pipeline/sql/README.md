@@ -26,7 +26,7 @@ python scripts\run_sql.py sql\layover_comparison.sql
 
 | Source | File | Use |
 | --- | --- | --- |
-| `real` (default) | `data/raw/ontime_2025_01.csv` | BTS January 2025 (git-ignored) |
+| `real` (default) | `data/parquet/ontime_2025_01.parquet` | BTS January 2025 (git-ignored) |
 | `checks` | `fixtures/flights_checks.csv` | Synthetic boundary cases |
 | `zero` | `fixtures/flights_zero_eligible.csv` | Synthetic route with no eligible arrivals |
 | `year` | `data/parquet/ontime_2025_*.parquet` (must be all 12) | BTS January to December 2025 (git-ignored) |
@@ -131,7 +131,7 @@ Real (`--source year`), all of 2025, busiest first:
 
 `tests/test_queries.py` checks that every source stages to the same columns and
 types, and that the queries return the tables above exactly. The real-data
-tests skip when the CSVs aren't in `data/raw/`, which is the case in CI.
+tests skip when the Parquet files aren't in `data/parquet/`, which is the case in CI.
 
 SQL is linted with `sqlfluff` (DuckDB dialect, all lowercase; config in
 `pipeline/.sqlfluff`) and Python with `ruff`. CI runs all three.
@@ -149,7 +149,8 @@ sqlfluff lint sql
 - File: BTS Reporting Carrier On-Time Performance, January 2025
 - ZIP: `data/raw/bts_2025_01.zip`, SHA-256
   `868387dcedaef1b8d8392e608e642219fde50d594c3cf2094aec858167629ccf`
-- Extracted CSV renamed to `data/raw/ontime_2025_01.csv` (539,747 rows)
+- Extracted CSV renamed to `data/raw/ontime_2025_01.csv` (539,747 rows), with a
+  Parquet copy in `data/parquet/ontime_2025_01.parquet` that the queries read
 
 ## Source record (2025)
 
