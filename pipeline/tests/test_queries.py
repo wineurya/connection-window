@@ -1,4 +1,4 @@
-"""Data tests for the staging view and the comparison queries.
+"""Tests for the staging view, the data checks and every query.
 
 Fixture expectations are exact and match sql/README.md. The real-data tests
 skip when the BTS data hasn't been fetched (e.g. in CI).
@@ -22,7 +22,7 @@ needs_year = pytest.mark.skipif(
 
 @functools.cache
 def run(sql_file: str, source: str) -> list[dict]:
-    # Cached: a full-year query reads about 3 GB of CSV, so each runs once per session.
+    # Cached, so each query runs once per session however many tests read it.
     rel = connect(source).sql((SQL_DIR / sql_file).read_text(encoding="utf-8"))
     return [dict(zip(rel.columns, row, strict=True)) for row in rel.fetchall()]
 

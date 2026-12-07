@@ -233,11 +233,11 @@ fixture cases, linting, and the exact source file the numbers come from.
 | Seattle (SEA) | 162,971 | 16.9% | 1 hr 31 min |
 
 "Rushed" means under 25 minutes from landing to your next flight's departure
-(the SQL calls it "below the buffer"). "Time to leave" is the shortest layover at which, out
-of 20 flights, 19 would have let you reach your next flight without rushing.
-`hub_layover_curve.sql` gives every layover from 30 to 180 minutes, and
-`scripts/make_chart.py` draws the chart at the top of this page from both. Cancelled
-and diverted flights are counted separately, not as rushed.
+(the SQL calls it "below the buffer"). "Time to leave" is the shortest layover
+at which, out of 20 flights, 19 would have let you reach your next flight
+without rushing. `hub_layover_curve.sql` gives every layover from 30 to 180
+minutes, and `scripts/make_chart.py` draws the chart at the top of this page
+from both. Cancelled and diverted flights are counted separately, not as rushed.
 
 Two limits: it only looks at the inbound flight (late departures would give
 some of the time back), and a cancelled inbound is a different problem than a
