@@ -2,6 +2,11 @@
 
 [![ci](https://github.com/wineurya/connection-window/actions/workflows/ci.yml/badge.svg)](https://github.com/wineurya/connection-window/actions/workflows/ci.yml)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/layover-by-airport-dark.png">
+  <img src="docs/img/layover-by-airport-light.png" alt="Bar chart: how much time to leave between flights when changing planes at the 10 busiest US airports in 2025, from 1 hr 31 min at Seattle to 2 hr 21 min at Dallas/Fort Worth.">
+</picture>
+
 A price-first flight comparison tool. A traveler has two itineraries that share
 the same inbound flight into **ATL**. One fare is cheaper and may leave less
 connection time. Connection Window pairs the **fare difference** with how often
@@ -209,7 +214,7 @@ fixture cases, linting, and the exact source file the numbers come from.
 `pipeline/sql/hub_summary.sql` applies the same rule to every arrival into the
 10 US airports with the most scheduled arrivals, January to December 2025:
 
-| Airport | Arrivals | Tight on a 45-min layover | Layover for 19 of 20 |
+| Changing planes at | Flights landed | Rushed on a 45-min layover | Time to leave |
 | --- | ---: | ---: | ---: |
 | Dallas/Fort Worth (DFW) | 305,342 | 21.1% | 2 hr 21 min |
 | Chicago O'Hare (ORD) | 320,097 | 21.4% | 2 hr 20 min |
@@ -222,14 +227,15 @@ fixture cases, linting, and the exact source file the numbers come from.
 | Los Angeles (LAX) | 188,869 | 15.3% | 1 hr 37 min |
 | Seattle (SEA) | 162,971 | 16.9% | 1 hr 31 min |
 
-"Tight" means under 25 minutes left after landing. "Layover for 19 of 20" is the
-shortest layover at which at most 5% of arrivals were tight.
+"Rushed" means under 25 minutes from landing to your next flight's departure
+(the SQL calls it "tight"). "Time to leave" is the shortest layover at which, out
+of 20 flights, 19 would have let you reach your next flight without rushing.
 `hub_layover_curve.sql` gives every layover from 30 to 180 minutes. Cancelled
-and diverted flights are counted separately, not as tight.
+and diverted flights are counted separately, not as rushed.
 
 Two limits: it only looks at the inbound flight (late departures would give
 some of the time back), and a cancelled inbound is a different problem than a
-tight one. Run it from `pipeline/` with
+rushed connection. Run it from `pipeline/` with
 `python scripts\run_sql.py sql\hub_summary.sql --source year`.
 
 ## APIs and keys
