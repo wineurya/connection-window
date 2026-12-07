@@ -1,26 +1,45 @@
 # Connection Window
 
+[![ci](https://github.com/wineurya/connection-window/actions/workflows/ci.yml/badge.svg)](https://github.com/wineurya/connection-window/actions/workflows/ci.yml)
+
 A price-first flight comparison tool. A traveler has two itineraries that share
 the same inbound flight into **ATL**. One fare is cheaper and may leave less
 connection time. Connection Window pairs the **fare difference** with how often
 comparable historical arrivals would have left **less than the traveler's own
 minimum buffer** before the next scheduled departure.
 
-The first surface is a shareable standalone comparison page that also works at
-Chrome side-panel width. Travelers enter two quoted itinerary totals (same
-currency, same passenger count, same cabin) and each option's scheduled layover
-length, then set their minimum buffer.
+The planned first surface is a shareable standalone comparison page that also
+works at Chrome side-panel width. Travelers enter two quoted itinerary totals
+(same currency, same passenger count, same cabin) and each option's scheduled
+layover length, then set their minimum buffer.
 
 Arrival history comes from public BTS Reporting Carrier On-Time Performance
 data. Automatic fare lookup (SerpApi) and a Google Flights Chrome side panel are
 possible later integrations; the historical calculation does not depend on
 where a quote came from.
 
+## Where it stands
+
+The data pipeline and the first comparison are done. The comparison page is
+next; `web/` is a placeholder for now.
+
+- **Data:** 539,747 BTS on-time records for January 2025 (public, no key
+  needed), read through a typed `stg_flights` staging view in DuckDB.
+- **First result:** for RDU -> ATL morning arrivals, 13.5% (10 of 74) would
+  have left under 25 minutes on a 45-minute layover, vs 5.4% (4 of 74) on a
+  90-minute one. Details under [First milestone](#first-milestone).
+- **Tests:** 9 pytest checks. 6 run on small synthetic files with hand-checked
+  answers (exact thresholds, and an empty cohort reported as unavailable, not
+  0%). 3 pin the real month and skip when the BTS file isn't downloaded, as in
+  CI.
+- **CI:** GitHub Actions runs ruff, sqlfluff, the tests and the web build on
+  every push to `main` and every pull request.
+
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `web/` | React + TypeScript + Vite. Currently a minimal page with a data-pending state. |
+| `web/` | React + TypeScript + Vite. A placeholder page for now; the comparison runs in the pipeline. |
 | `pipeline/` | Python + DuckDB. Loading BTS data and the SQL that drives the comparison. |
 | `pipeline/sql/` | Comparison SQL. Queries read the `stg_flights` staging view. |
 | `pipeline/scripts/run_sql.py` | Runs a SQL file against the real month or a fixture. |
