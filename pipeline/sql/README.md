@@ -7,15 +7,17 @@ where a fare quote came from.
 
 | View / file | What it is |
 | --- | --- |
-| `raw_flights` | The CSV exactly as BTS ships it. Created by `scripts/run_sql.py`. |
+| `raw_flights` | The BTS file(s) with their original columns, from CSV or Parquet. Created by `scripts/run_sql.py`. |
 | `staging/stg_flights.sql` | One row per flight leg: the columns we use, renamed to snake_case and typed. The only place raw BTS names appear. |
 | `eligible_arrivals.sql` | Eligible RDU -> ATL arrivals for the month, any time of day. |
 | `layover_comparison.sql` | 45- vs 90-minute layover at a 25-minute buffer. |
-| `hub_summary.sql` | The 10 busiest arrival airports in 2025: tight share at 45, 60, 90 and 120 minutes, and the layover that keeps 19 of 20 arrivals at the buffer. |
-| `hub_layover_curve.sql` | The same airports, tight share at every layover from 30 to 180 minutes. |
+| `intermediate/int_hub_arrivals.sql` | The hub cohort both hub queries read: `int_hub_params` (date range, buffer, airport count), `int_hub_arrivals` (each arrival's status), `int_hub_airports` (the busiest airports and their counts) and `int_hub_delay_counts` (eligible arrivals per airport and delay). |
+| `hub_summary.sql` | One row per busiest airport: its counts and the shortest layover that keeps 19 of 20 arrivals at or above the buffer. |
+| `hub_layover_curve.sql` | The same airports, below-buffer count and share at every layover from 30 to 180 minutes. |
 
-Queries read `stg_flights`. `scripts/run_sql.py` builds both views over the real
-month or a synthetic fixture, so one file runs against any source:
+Queries read `stg_flights` or the `int_` views. `scripts/run_sql.py` builds all
+of them over the real data or a synthetic fixture, so one file runs against any
+source:
 
 ```powershell
 python scripts\run_sql.py sql\layover_comparison.sql --source checks
@@ -36,24 +38,27 @@ reads from Parquet: 169 MB instead of 3.2 GB of CSV, and under a second to scan.
 
 ## hub_summary.sql and hub_layover_curve.sql
 
-Same rule as the comparison, for every arrival into each airport instead of one
-route and window: an arrival is tight on a layover of L minutes when
-`L - arrival delay < 25`. It looks only at the inbound flight, so it assumes the
-next flight leaves on time.
+Same rule and column names as the comparison, for every arrival into each
+airport instead of one route and window: an arrival is below the buffer on a
+layover of L minutes when `L - arrival delay < 25`. It looks only at the inbound
+flight, so it assumes the next flight leaves on time. The date range, buffer and
+airport count are set once, in `int_hub_params`.
 
 - **Busiest** = most scheduled arrivals in the date range, cancelled ones
   included. Ties go to the airport code.
 - **Exclusions** are counted as in the comparison: cancelled, then diverted, then
   missing delay, each arrival once. `scheduled_arrivals` is always the eligible
   count plus the three.
-- **`layover_for_target_minutes`** is the shortest layover where at most 5% of
-  eligible arrivals are tight (exactly 5% counts). It's the buffer plus the
-  smallest delay that no more than 5% of arrivals exceed, so it can be longer
-  than the 180 minutes the curve covers.
-- Shares and the target layover are null for an airport with no eligible arrivals.
+- **`shortest_layover_minutes`** is the shortest layover at which at most
+  `max_below_buffer_share` (5%) of eligible arrivals are below the buffer;
+  exactly 5% counts. It's the buffer plus the smallest delay that no more than 5%
+  of arrivals exceed, so it can be longer than the 180 minutes the curve covers.
+- The shortest layover and every share are null for an airport with no eligible
+  arrivals: unavailable, not 0.
 
-The two files share `params` and the ranking; a test checks that the curve
-matches the summary at 45, 60, 90 and 120 minutes.
+A test checks that the curve and the summary agree on the ranking and counts,
+that the curve never rises as the layover grows, and that the shortest layover
+is the first point on the curve at or under 5%.
 
 ## layover_comparison.sql
 
@@ -95,18 +100,19 @@ Real (`--source real`), RDU -> ATL, 08:00-10:00 scheduled arrival, Jan 2025:
 Cohort of 77 legs: 74 eligible, 3 cancelled, 0 diverted, 0 missing delay.
 `eligible_arrivals.sql` (all arrival times) returns 337.
 
-Synthetic (`--source hubs`), `hub_summary.sql`: KKK is the 11th busiest and left
-out; DDD to JJJ tie at 2 arrivals and rank by code.
+Synthetic (`--source hubs`): KKK is the 11th busiest and left out; DDD to JJJ
+tie at 2 arrivals and rank by code. Below-buffer share from
+`hub_layover_curve.sql`, shortest layover from `hub_summary.sql`:
 
-| airport | scheduled | eligible | at 45 | at 60 | at 90 | at 120 | layover for 19 of 20 |
+| airport | scheduled | eligible | at 45 | at 60 | at 90 | at 120 | shortest layover |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | AAA | 20 | 20 | 0.25 | 0.15 | 0.05 | 0 | 90 |
 | BBB | 15 | 12 | 0.167 | 0.167 | 0.167 | 0.167 | 225 |
 | CCC | 3 | 0 | null | null | null | null | null |
 
-Real (`--source year`), all of 2025, `hub_summary.sql`, busiest first:
+Real (`--source year`), all of 2025, busiest first:
 
-| airport | eligible arrivals | at 45 | at 90 | layover for 19 of 20 |
+| airport | eligible arrivals | below buffer at 45 | at 90 | shortest layover |
 | --- | ---: | ---: | ---: | ---: |
 | ORD | 320,097 | 21.4% | 9.3% | 140 |
 | DEN | 313,484 | 20.0% | 8.2% | 124 |

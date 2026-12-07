@@ -230,7 +230,7 @@ fixture cases, linting, and the exact source file the numbers come from.
 | Seattle (SEA) | 162,971 | 16.9% | 1 hr 31 min |
 
 "Rushed" means under 25 minutes from landing to your next flight's departure
-(the SQL calls it "tight"). "Time to leave" is the shortest layover at which, out
+(the SQL calls it "below the buffer"). "Time to leave" is the shortest layover at which, out
 of 20 flights, 19 would have let you reach your next flight without rushing.
 `hub_layover_curve.sql` gives every layover from 30 to 180 minutes. Cancelled
 and diverted flights are counted separately, not as rushed.
