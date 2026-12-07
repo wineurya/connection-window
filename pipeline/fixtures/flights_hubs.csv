@@ -1,0 +1,55 @@
+FlightDate,Origin,Dest,CRSArrTime,ArrDelay,Cancelled,Diverted,note
+2025-03-01,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-02,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-03,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-04,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-05,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-06,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-07,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-08,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-09,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-10,XXX,AAA,0900,-10,0,0,AAA eligible: early
+2025-03-11,XXX,AAA,0900,0,0,0,AAA eligible: on time
+2025-03-12,XXX,AAA,0900,0,0,0,AAA eligible: on time
+2025-03-13,XXX,AAA,0900,0,0,0,AAA eligible: on time
+2025-03-14,XXX,AAA,0900,0,0,0,AAA eligible: on time
+2025-03-15,XXX,AAA,0900,20,0,0,AAA eligible: 45 leaves exactly 25: not tight
+2025-03-15,XXX,AAA,0900,21,0,0,AAA eligible: tight at 45 only
+2025-03-15,XXX,AAA,0900,35,0,0,AAA eligible: 60 leaves exactly 25: tight at 45 only
+2025-03-15,XXX,AAA,0900,36,0,0,AAA eligible: tight at 45 and 60
+2025-03-15,XXX,AAA,0900,65,0,0,AAA eligible: 90 leaves exactly 25: tight at 45 and 60
+2025-03-15,XXX,AAA,0900,66,0,0,AAA eligible: tight at 45 and 60 and 90
+2024-12-31,XXX,AAA,0900,500,0,0,outside the date range: not counted anywhere
+2025-03-01,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-02,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-03,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-04,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-05,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-06,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-07,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-08,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-09,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-10,XXX,BBB,0900,-5,0,0,BBB eligible: early
+2025-03-11,XXX,BBB,0900,100,0,0,BBB eligible: tight at every fixed layover
+2025-03-12,XXX,BBB,0900,200,0,0,BBB eligible: tight at every fixed layover
+2025-03-13,XXX,BBB,0900,,1,0,BBB excluded: cancelled
+2025-03-14,XXX,BBB,0900,,0,1,BBB excluded: diverted
+2025-03-15,XXX,BBB,0900,,0,0,BBB excluded: completed but missing ArrDelay
+2025-03-01,XXX,CCC,0900,,1,0,CCC excluded: cancelled
+2025-03-02,XXX,CCC,0900,,1,0,CCC excluded: cancelled
+2025-03-03,XXX,CCC,0900,,1,0,CCC excluded: cancelled
+2025-03-01,XXX,DDD,0900,0,0,0,DDD eligible: on time (tied so ranked by name)
+2025-03-02,XXX,DDD,0900,0,0,0,DDD eligible: on time (tied so ranked by name)
+2025-03-01,XXX,EEE,0900,0,0,0,EEE eligible: on time (tied so ranked by name)
+2025-03-02,XXX,EEE,0900,0,0,0,EEE eligible: on time (tied so ranked by name)
+2025-03-01,XXX,FFF,0900,0,0,0,FFF eligible: on time (tied so ranked by name)
+2025-03-02,XXX,FFF,0900,0,0,0,FFF eligible: on time (tied so ranked by name)
+2025-03-01,XXX,GGG,0900,0,0,0,GGG eligible: on time (tied so ranked by name)
+2025-03-02,XXX,GGG,0900,0,0,0,GGG eligible: on time (tied so ranked by name)
+2025-03-01,XXX,HHH,0900,0,0,0,HHH eligible: on time (tied so ranked by name)
+2025-03-02,XXX,HHH,0900,0,0,0,HHH eligible: on time (tied so ranked by name)
+2025-03-01,XXX,III,0900,0,0,0,III eligible: on time (tied so ranked by name)
+2025-03-02,XXX,III,0900,0,0,0,III eligible: on time (tied so ranked by name)
+2025-03-01,XXX,JJJ,0900,0,0,0,JJJ eligible: on time (tied so ranked by name)
+2025-03-02,XXX,JJJ,0900,0,0,0,JJJ eligible: on time (tied so ranked by name)
+2025-03-01,XXX,KKK,0900,300,0,0,KKK: 11th busiest so left out of the top 10
