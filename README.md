@@ -60,20 +60,20 @@ report to the Bureau of Transportation Statistics. Public, no key needed.
 
 ```mermaid
 flowchart LR
-    bts["BTS on-time files<br/>12 monthly ZIPs"] -->|"fetch_bts.py<br/>SHA-256 check"| raw["data/raw<br/>CSV"]
-    raw -->|"typed copy"| parquet["data/parquet<br/>Parquet"]
+    bts["BTS on-time ZIPs<br/>12 months, 2025"] -->|"fetch_bts.py<br/>SHA-256 check"| parquet["Parquet<br/>data/parquet"]
     parquet --> stg["stg_flights<br/>staging"]
     stg --> hubs["int_hub_*<br/>intermediate"]
     stg --> cmp["layover_comparison.sql"]
+    stg -.-> checks["checks/*.sql<br/>data checks"]
     hubs --> summary["hub_summary.sql"]
     hubs --> curve["hub_layover_curve.sql"]
     summary --> chart["make_chart.py<br/>docs/img"]
     curve --> chart
-    stg -.-> checks["checks/*.sql<br/>data checks"]
 ```
 
-`scripts/run_sql.py` builds every view in memory over any source, real data or a
-test fixture, so the same SQL file runs unchanged against both.
+`fetch_bts.py` keeps the CSV from each ZIP in `data/raw/` and queries read the
+Parquet copy. `scripts/run_sql.py` builds every view in memory over any source,
+real data or a test fixture, so the same SQL file runs unchanged against both.
 
 | Layer | Where | Grain |
 | --- | --- | --- |
