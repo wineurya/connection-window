@@ -1,10 +1,12 @@
 """Run a SQL file against real BTS data or a synthetic fixture.
 
-Each connection gets two views:
-    raw_flights   the CSV(s) as BTS ships them
+Each connection gets these views:
+    raw_flights   the BTS file(s), CSV or Parquet, with the original columns
     stg_flights   sql/staging/stg_flights.sql on top of raw_flights
+    int_hub_*     sql/intermediate/*.sql on top of stg_flights
 
-Queries read stg_flights, so the same file runs unchanged against any source.
+Queries read stg_flights or the int_ views, so the same file runs unchanged
+against any source.
 
 Usage (from pipeline/):
     python scripts/run_sql.py sql/layover_comparison.sql                  # real Jan 2025 month
@@ -23,6 +25,7 @@ import duckdb
 
 PIPELINE = Path(__file__).resolve().parent.parent
 STAGING_SQL = PIPELINE / "sql" / "staging" / "stg_flights.sql"
+INTERMEDIATE_DIR = PIPELINE / "sql" / "intermediate"
 SOURCES = {
     "real": PIPELINE / "data" / "raw" / "ontime_2025_01.csv",
     # Parquet copies of the twelve 2025 CSVs, written by fetch_bts.py.
@@ -74,6 +77,8 @@ def connect(source: str) -> duckdb.DuckDBPyConnection:
         raw = con.read_csv(files, header=True, dtype=RAW_TYPES)
     raw.create_view("raw_flights")
     con.execute(STAGING_SQL.read_text(encoding="utf-8"))
+    for sql_file in sorted(INTERMEDIATE_DIR.glob("*.sql")):
+        con.execute(sql_file.read_text(encoding="utf-8"))
     return con
 
 

@@ -127,6 +127,11 @@ def test_real_month_snapshot():
 TOP_TEN_FIXTURE = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH", "III", "JJJ"]
 
 
+def hub_curve(source: str) -> dict[tuple[str, int], dict]:
+    """hub_layover_curve.sql keyed by (airport, layover_minutes)."""
+    return {(r["airport"], r["layover_minutes"]): r for r in run("hub_layover_curve.sql", source)}
+
+
 def test_hub_summary_ranks_by_scheduled_arrivals():
     rows = run("hub_summary.sql", "hubs")
 
@@ -139,78 +144,79 @@ def test_hub_summary_ranks_by_scheduled_arrivals():
         assert row["scheduled_arrivals"] == row["eligible_arrivals"] + sum(exclusions(row))
 
 
-def test_hub_summary_boundary_cases():
+def test_hub_summary_shortest_layover():
     aaa, bbb = run("hub_summary.sql", "hubs")[:2]
 
-    # AAA delays: ten early, four on time, then 20, 21, 35, 36, 65, 66. A delay
-    # that leaves exactly 25 minutes (20 at 45, 35 at 60, 65 at 90) is not tight.
+    # AAA: 20 eligible, delays ten early, four on time, then 20, 21, 35, 36, 65, 66.
+    # At 90 minutes only the 66 is below the buffer: 1 of 20 is exactly the 5%
+    # target, which counts as meeting it. At 89 the 65 is below too.
     assert aaa["eligible_arrivals"] == 20
     assert exclusions(aaa) == (0, 0, 0)
-    assert aaa["tight_share_at_45"] == pytest.approx(5 / 20)
-    assert aaa["tight_share_at_60"] == pytest.approx(3 / 20)
-    assert aaa["tight_share_at_90"] == pytest.approx(1 / 20)
-    assert aaa["tight_share_at_120"] == 0
-    # 1 of 20 is exactly the 5% target, which counts as meeting it.
-    assert aaa["layover_for_target_minutes"] == 90
+    assert aaa["shortest_layover_minutes"] == 90
 
     # BBB: 12 eligible (ten early, 100, 200) and one of each exclusion. 5% of 12
     # is 0.6 arrivals, so the layover has to clear even the 200-minute delay.
     assert bbb["eligible_arrivals"] == 12
     assert exclusions(bbb) == (1, 1, 1)
-    assert bbb["tight_share_at_120"] == pytest.approx(2 / 12)
-    assert bbb["layover_for_target_minutes"] == 225
+    assert bbb["shortest_layover_minutes"] == 225
 
 
-def test_hub_summary_no_eligible_arrivals_is_unavailable_not_zero():
+def test_hub_curve_boundary_cases():
+    curve = hub_curve("hubs")
+
+    assert len(curve) == 10 * 151  # ten airports, every minute from 30 to 180
+    assert ("KKK", 90) not in curve
+    # A delay that leaves exactly 25 minutes (20 at 45, 35 at 60, 65 at 90) is
+    # not below the buffer; one minute less of layover and it is.
+    expected_aaa = {30: 6, 44: 6, 45: 5, 59: 4, 60: 3, 89: 2, 90: 1, 120: 0, 180: 0}
+    assert {m: curve[("AAA", m)]["below_buffer_count"] for m in expected_aaa} == expected_aaa
+    assert curve[("AAA", 45)]["below_buffer_share"] == pytest.approx(5 / 20)
+    assert curve[("BBB", 120)]["below_buffer_share"] == pytest.approx(2 / 12)
+    assert curve[("BBB", 180)]["below_buffer_count"] == 1  # only the 200-minute delay
+
+
+def test_hub_no_eligible_arrivals_is_unavailable_not_zero():
     ccc = run("hub_summary.sql", "hubs")[2]
+    curve = hub_curve("hubs")
 
     assert ccc["airport"] == "CCC"
     assert ccc["eligible_arrivals"] == 0
     assert exclusions(ccc) == (3, 0, 0)
-    for layover in (45, 60, 90, 120):
-        assert ccc[f"tight_share_at_{layover}"] is None
-    assert ccc["layover_for_target_minutes"] is None
-
-
-def test_hub_curve_fixture():
-    curve = {(r["airport"], r["layover_minutes"]): r for r in run("hub_layover_curve.sql", "hubs")}
-
-    assert len(curve) == 10 * 151  # ten airports, every minute from 30 to 180
-    expected_aaa = {30: 6, 44: 6, 45: 5, 60: 3, 89: 2, 90: 1, 120: 0, 180: 0}
-    assert {m: curve[("AAA", m)]["tight_count"] for m in expected_aaa} == expected_aaa
-    assert curve[("BBB", 180)]["tight_count"] == 1  # only the 200-minute delay
-    assert curve[("CCC", 90)]["tight_share"] is None
-    assert ("KKK", 90) not in curve
+    assert ccc["shortest_layover_minutes"] is None
+    for layover in (45, 90, 180):
+        assert curve[("CCC", layover)]["below_buffer_count"] == 0
+        assert curve[("CCC", layover)]["below_buffer_share"] is None
 
 
 @pytest.mark.parametrize("source", ["hubs", pytest.param("year", marks=needs_year)])
-def test_hub_curve_agrees_with_summary(source):
+def test_hub_curve_matches_summary(source):
     summary = run("hub_summary.sql", source)
-    curve = {(r["airport"], r["layover_minutes"]): r for r in run("hub_layover_curve.sql", source)}
+    curve = hub_curve(source)
 
     for row in summary:
         airport = row["airport"]
         assert curve[(airport, 30)]["busiest_rank"] == row["busiest_rank"]
         assert curve[(airport, 30)]["eligible_arrivals"] == row["eligible_arrivals"]
-        for layover in (45, 60, 90, 120):
-            assert curve[(airport, layover)]["tight_share"] == row[f"tight_share_at_{layover}"]
-        # A longer layover never makes more arrivals tight.
-        counts = [curve[(airport, m)]["tight_count"] for m in range(30, 181)]
+        # A longer layover never leaves more arrivals below the buffer.
+        counts = [curve[(airport, m)]["below_buffer_count"] for m in range(30, 181)]
         assert counts == sorted(counts, reverse=True)
-        # The target layover is the first one at or under 5% (when it's on the curve).
-        target = row["layover_for_target_minutes"]
-        if target is not None and 31 <= target <= 180:
-            assert curve[(airport, target)]["tight_share"] <= 0.05
-            assert curve[(airport, target - 1)]["tight_share"] > 0.05
+        # The shortest layover is the first one at or under the target share
+        # (checked when it falls inside the curve's range).
+        shortest = row["shortest_layover_minutes"]
+        target = float(row["max_below_buffer_share"])
+        if shortest is not None and 31 <= shortest <= 180:
+            assert curve[(airport, shortest)]["below_buffer_share"] <= target
+            assert curve[(airport, shortest - 1)]["below_buffer_share"] > target
 
 
 @needs_year
 def test_year_snapshot():
-    # Pinned to the 2025 files recorded in sql/README.md (SHA-256 there). If BTS
-    # reissues a month these will move; re-check and update.
+    # Pinned to the 2025 files in data/SHA256SUMS. If BTS reissues a month
+    # these will move; re-check and update.
     rows = run("hub_summary.sql", "year")
+    curve = hub_curve("year")
 
-    assert [(r["airport"], r["layover_for_target_minutes"]) for r in rows] == [
+    assert [(r["airport"], r["shortest_layover_minutes"]) for r in rows] == [
         ("ORD", 140),
         ("DEN", 124),
         ("DFW", 141),
@@ -226,3 +232,5 @@ def test_year_snapshot():
     atl = rows[3]
     assert (atl["scheduled_arrivals"], atl["eligible_arrivals"]) == (314_439, 308_795)
     assert exclusions(atl) == (4_752, 892, 0)
+    assert curve[("ATL", 45)]["below_buffer_count"] == 48_973
+    assert curve[("ATL", 90)]["below_buffer_count"] == 20_218
