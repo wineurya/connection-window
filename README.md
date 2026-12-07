@@ -56,6 +56,8 @@ Two milestones are done: one route as a first check, then a full year at the
 | `pipeline/scripts/check_duckdb.py` | `SELECT 1` smoke check. |
 | `pipeline/scripts/fetch_bts.py` | Downloads BTS months, checks them against `data/SHA256SUMS`, and writes Parquet copies. |
 | `pipeline/data/SHA256SUMS` | SHA-256 of every BTS file the results come from. |
+| `pipeline/scripts/make_chart.py` | Draws the chart at the top of this README from the hub queries. |
+| `docs/img/` | That chart, light and dark. |
 | `pipeline/fixtures/` | Tiny synthetic CSVs with hand-checked answers. |
 | `pipeline/tests/` | pytest checks for the staging view and queries. |
 | `pipeline/data/raw/` | Put downloaded BTS ZIP/CSV files here. Git-ignored. |
@@ -233,7 +235,8 @@ fixture cases, linting, and the exact source file the numbers come from.
 "Rushed" means under 25 minutes from landing to your next flight's departure
 (the SQL calls it "below the buffer"). "Time to leave" is the shortest layover at which, out
 of 20 flights, 19 would have let you reach your next flight without rushing.
-`hub_layover_curve.sql` gives every layover from 30 to 180 minutes. Cancelled
+`hub_layover_curve.sql` gives every layover from 30 to 180 minutes, and
+`scripts/make_chart.py` draws the chart at the top of this page from both. Cancelled
 and diverted flights are counted separately, not as rushed.
 
 Two limits: it only looks at the inbound flight (late departures would give
