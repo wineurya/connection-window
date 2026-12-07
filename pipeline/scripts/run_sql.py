@@ -33,6 +33,7 @@ SOURCES = {
     "checks": PIPELINE / "fixtures" / "flights_checks.csv",
     "zero": PIPELINE / "fixtures" / "flights_zero_eligible.csv",
     "hubs": PIPELINE / "fixtures" / "flights_hubs.csv",
+    "bad": PIPELINE / "fixtures" / "flights_bad.csv",
 }
 # A source spelled as a pattern must match exactly this many files, so a missing
 # month fails loudly instead of quietly shrinking the year.

@@ -1,0 +1,10 @@
+FlightDate,Origin,Dest,CRSArrTime,ArrDelay,Cancelled,Diverted,note
+2025-01-01,RDU,ATL,0900,5,0,0,clean row: no check flags it
+,RDU,ATL,0900,5,0,0,missing flight_date
+2025-01-01,RDU,,0900,5,0,0,missing airport
+2025-01-01,RDU,AT1,0900,5,0,0,airport code is not three letters
+2025-01-01,RDU,ATL,,5,0,0,missing scheduled arrival
+2025-01-01,RDU,ATL,0975,5,0,0,scheduled arrival is not a valid hhmm (75 minutes)
+2025-01-01,RDU,ATL,0900,5,,0,missing status flag
+2025-01-01,RDU,ATL,0900,12,1,0,cancelled but has a delay
+2025-01-01,RDU,ATL,0900,8,0,1,diverted but has a delay
