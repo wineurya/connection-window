@@ -1,7 +1,7 @@
-"""Run a SQL file against the real BTS month or a synthetic fixture.
+"""Run a SQL file against real BTS data or a synthetic fixture.
 
 Each connection gets two views:
-    raw_flights   the CSV as BTS ships it
+    raw_flights   the CSV(s) as BTS ships them
     stg_flights   sql/staging/stg_flights.sql on top of raw_flights
 
 Queries read stg_flights, so the same file runs unchanged against any source.
@@ -10,6 +10,8 @@ Usage (from pipeline/):
     python scripts/run_sql.py sql/layover_comparison.sql                  # real Jan 2025 month
     python scripts/run_sql.py sql/layover_comparison.sql --source checks  # boundary-case fixture
     python scripts/run_sql.py sql/layover_comparison.sql --source zero    # empty-cohort fixture
+    python scripts/run_sql.py sql/hub_summary.sql --source year           # all of 2025
+    python scripts/run_sql.py sql/hub_summary.sql --source hubs           # hub fixture
     python scripts/run_sql.py --sql "describe stg_flights"                # one-off query
 """
 
@@ -23,9 +25,14 @@ PIPELINE = Path(__file__).resolve().parent.parent
 STAGING_SQL = PIPELINE / "sql" / "staging" / "stg_flights.sql"
 SOURCES = {
     "real": PIPELINE / "data" / "raw" / "ontime_2025_01.csv",
+    "year": PIPELINE / "data" / "raw" / "ontime_2025_*.csv",
     "checks": PIPELINE / "fixtures" / "flights_checks.csv",
     "zero": PIPELINE / "fixtures" / "flights_zero_eligible.csv",
+    "hubs": PIPELINE / "fixtures" / "flights_hubs.csv",
 }
+# A source spelled as a pattern must match exactly this many files, so a missing
+# month fails loudly instead of quietly shrinking the year.
+EXPECTED_FILES = {"year": 12}
 
 # Pin the raw types staging depends on so every source reads the same way. The
 # real file stores ArrDelay and the flags as decimals; the fixtures use whole
@@ -38,14 +45,29 @@ RAW_TYPES = {
 }
 
 
+def source_files(source: str) -> list[Path]:
+    """The files behind a source: one path, or every match of its pattern."""
+    pattern = SOURCES[source]
+    return sorted(pattern.parent.glob(pattern.name))
+
+
+def has_source(source: str) -> bool:
+    files = source_files(source)
+    return len(files) == EXPECTED_FILES.get(source, 1)
+
+
 def connect(source: str) -> duckdb.DuckDBPyConnection:
     """In-memory connection with raw_flights and stg_flights over the given source."""
-    csv = SOURCES[source]
-    if not csv.exists():
-        raise FileNotFoundError(f"Missing {csv}. See README 'Data' for where the BTS file goes.")
+    if not has_source(source):
+        found = [f.name for f in source_files(source)]
+        raise FileNotFoundError(
+            f"Missing data for '{source}' ({SOURCES[source]}); found {found}. "
+            "See README 'Data' for where the BTS files go."
+        )
 
     con = duckdb.connect()
-    con.read_csv(str(csv), header=True, dtype=RAW_TYPES).create_view("raw_flights")
+    files = [str(f) for f in source_files(source)]
+    con.read_csv(files, header=True, dtype=RAW_TYPES).create_view("raw_flights")
     con.execute(STAGING_SQL.read_text(encoding="utf-8"))
     return con
 
