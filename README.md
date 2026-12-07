@@ -1,223 +1,127 @@
 # Connection Window
 
 [![ci](https://github.com/wineurya/connection-window/actions/workflows/ci.yml/badge.svg)](https://github.com/wineurya/connection-window/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)
+![DuckDB](https://img.shields.io/badge/DuckDB-SQL-fff000)
+
+A Python, DuckDB and SQL pipeline over every US domestic flight in 2025 that
+answers one question: when you change planes, how much time should you leave
+between flights?
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/layover-by-airport-dark.png">
   <img src="docs/img/layover-by-airport-light.png" alt="Bar chart: how much time to leave between flights when changing planes at the 10 busiest US airports in 2025, from 1 hr 31 min at Seattle to 2 hr 21 min at Dallas/Fort Worth.">
 </picture>
 
-A price-first flight comparison tool. A traveler has two itineraries that share
-the same inbound flight into **ATL**. One fare is cheaper and may leave less
-connection time. Connection Window pairs the **fare difference** with how often
-comparable historical arrivals would have left **less than the traveler's own
-minimum buffer** before the next scheduled departure.
+## Motivation
 
-The planned first surface is a shareable standalone comparison page that also
-works at Chrome side-panel width. Travelers enter two quoted itinerary totals
-(same currency, same passenger count, same cabin) and each option's scheduled
-layover length, then set their minimum buffer.
+Booking sites show a fare and a total trip time, but not how often a connection
+actually works. The cheaper itinerary often has the shorter layover, and a
+missed connection can cost hours. Connection Window puts a number on that risk
+from real arrival history, so a traveler can weigh it against the fare
+difference. The pipeline and the analysis are done; the comparison page in
+`web/` is next.
 
-Arrival history comes from public BTS Reporting Carrier On-Time Performance
-data. Automatic fare lookup (SerpApi) and a Google Flights Chrome side panel are
-possible later integrations; the historical calculation does not depend on
-where a quote came from.
+## Key findings
 
-## Where it stands
+- **The time to leave depends on the airport.** For 19 of 20 flights to land
+  with at least 25 minutes to spare, a layover needed 1 hr 31 min at Seattle and
+  2 hr 21 min at Dallas/Fort Worth.
+- **A 45-minute layover left you rushing on 15 to 21% of arrivals** at the 10
+  busiest airports.
+- **Busy doesn't mean slow.** Atlanta, the 4th busiest, needed less time than
+  Chicago, Denver or Dallas/Fort Worth. Orlando, the 10th busiest, needed the
+  3rd longest.
 
-Two milestones are done: one route as a first check, then a full year at the
-10 busiest airports. The comparison page is next; `web/` is a placeholder for now.
+Full table under [Results](#results).
 
-- **Data:** all of 2025 from BTS, 7,001,619 flights (public, no key needed),
-  read through a typed `stg_flights` staging view in DuckDB.
-- **Full-year result:** the layover that left 19 of 20 arrivals at least 25
-  minutes to connect ran from 1 hr 31 min at Seattle to 2 hr 21 min at
-  Dallas/Fort Worth, across 2,325,789 arrivals. Details under
-  [Second milestone](#second-milestone-the-10-busiest-airports-2025).
-- **First result:** for RDU -> ATL morning arrivals in January 2025, 13.5% (10 of
-  74) would have left under 25 minutes on a 45-minute layover, vs 5.4% (4 of 74)
-  on a 90-minute one. Details under [First milestone](#first-milestone).
-- **Tests:** 30 pytest checks. 19 run on small synthetic files with
-  hand-checked answers (exact thresholds, ties in the airport ranking, an empty
-  cohort reported as unavailable, not 0%, and data checks that have to catch a
-  file of bad rows). 11 run the same checks on the real data and pin its results;
-  they skip when the BTS data isn't fetched, as in CI.
-- **CI:** GitHub Actions runs ruff, sqlfluff, the tests and the web build on
-  every push to `main` and every pull request.
+## Dataset
 
-## Layout
+[BTS Reporting Carrier On-Time Performance](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ),
+January to December 2025: one row per US domestic flight by the airlines that
+report to the Bureau of Transportation Statistics. Public, no key needed.
 
-| Path | What it is |
+| | |
 | --- | --- |
-| `web/` | React + TypeScript + Vite. A placeholder page for now; the comparison runs in the pipeline. |
-| `pipeline/` | Python + DuckDB. Loading BTS data and the SQL that drives the comparison. |
-| `pipeline/sql/` | Comparison SQL. Queries read the `stg_flights` staging view. |
-| `pipeline/scripts/run_sql.py` | Runs a SQL file against the real month or a fixture. |
-| `pipeline/scripts/check_duckdb.py` | `SELECT 1` smoke check. |
-| `pipeline/scripts/fetch_bts.py` | Downloads BTS months, checks them against `data/SHA256SUMS`, and writes Parquet copies. |
-| `pipeline/data/SHA256SUMS` | SHA-256 of every BTS file the results come from. |
-| `pipeline/scripts/make_chart.py` | Draws the chart at the top of this README from the hub queries. |
-| `docs/img/` | That chart, light and dark. |
-| `pipeline/fixtures/` | Tiny synthetic CSVs with hand-checked answers. |
-| `pipeline/tests/` | pytest checks for the staging view and queries. |
-| `pipeline/data/raw/` | Put downloaded BTS ZIP/CSV files here. Git-ignored. |
-| `pipeline/data/db/` | Local `.duckdb` files. Git-ignored. |
-| `docs/apis.md` | Data sources and APIs, keys, and when each is needed. |
+| Flights | 7,001,619 across 352 airports |
+| Files | 12 monthly ZIPs, about 350 MB (3.2 GB of CSV, 169 MB as Parquet) |
+| Fields used | `FlightDate`, `Origin`, `Dest`, `CRSArrTime`, `ArrDelay`, `Cancelled`, `Diverted` |
+| Provenance | SHA-256 of every file in [`pipeline/data/SHA256SUMS`](pipeline/data/SHA256SUMS) |
 
-## Setup and run
+## Tools and technologies
 
-Requires Node 20+ and Python 3.11+. Commands are run from the repo root unless
-noted.
+- **Python 3.12** for ingestion, the query runner and the chart
+- **DuckDB** and **SQL** for every transformation, over **Parquet**
+- **pytest** for data and query tests, **ruff** and **sqlfluff** for linting
+- **GitHub Actions** for CI on every push and pull request
+- **React, TypeScript and Vite** for the comparison page (in progress)
 
-### Web
+## Architecture
 
-```sh
-cd web
-npm install
-npm run dev      # http://localhost:5173
-npm run build    # type-check + production build to web/dist
+```mermaid
+flowchart LR
+    bts["BTS on-time files<br/>12 monthly ZIPs"] -->|"fetch_bts.py<br/>SHA-256 check"| raw["data/raw<br/>CSV"]
+    raw -->|"typed copy"| parquet["data/parquet<br/>Parquet"]
+    parquet --> stg["stg_flights<br/>staging"]
+    stg --> hubs["int_hub_*<br/>intermediate"]
+    stg --> cmp["layover_comparison.sql"]
+    hubs --> summary["hub_summary.sql"]
+    hubs --> curve["hub_layover_curve.sql"]
+    summary --> chart["make_chart.py<br/>docs/img"]
+    curve --> chart
+    stg -.-> checks["checks/*.sql<br/>data checks"]
 ```
 
-These are the same in Windows PowerShell.
+`scripts/run_sql.py` builds every view in memory over any source, real data or a
+test fixture, so the same SQL file runs unchanged against both.
 
-### Pipeline (DuckDB)
+| Layer | Where | Grain |
+| --- | --- | --- |
+| Raw | `raw_flights`, over CSV or Parquet | One row per flight leg, original BTS columns |
+| Staging | [`sql/staging/stg_flights.sql`](pipeline/sql/staging/stg_flights.sql) | One row per flight leg: 7 columns, renamed and typed |
+| Intermediate | [`sql/intermediate/int_hub_arrivals.sql`](pipeline/sql/intermediate/int_hub_arrivals.sql) | The hub cohort: busiest airports and eligible arrivals per airport and delay |
+| Queries | [`sql/*.sql`](pipeline/sql) | Per airport (summary), per airport and layover (curve), per layover (comparison) |
+| Checks | [`sql/checks/*.sql`](pipeline/sql/checks) | Rows that break a rule; empty when the data is clean |
 
-macOS / Linux:
+## Metric definitions
 
-```sh
-cd pipeline
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python scripts/check_duckdb.py
-```
+- **Minutes to spare** = scheduled layover minus arrival delay. The delay is
+  signed, so an early arrival adds time.
+- **Below the buffer** (shown as "rushed") = under 25 minutes to spare. Exactly
+  25 is not below.
+- **Each arrival gets one status**, checked in this order: cancelled, diverted,
+  missing delay, else eligible. Shares use eligible arrivals only; the other
+  three are counted and reported, never dropped silently.
+- **Shortest layover** = the shortest layover at which at most 5% of eligible
+  arrivals were below the buffer: out of 20 flights, 19 would have let you reach
+  your next flight without rushing.
+- **No eligible arrivals** gives an unavailable (null) result, never 0%.
 
-Windows PowerShell:
+Every column, fixture case and expected result is in
+[`pipeline/sql/README.md`](pipeline/sql/README.md).
 
-```powershell
-cd pipeline
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python scripts\check_duckdb.py
-```
+## Data quality and testing
 
-If PowerShell blocks `Activate.ps1`, skip activation and call the venv's Python
-directly: `.\.venv\Scripts\python.exe scripts\check_duckdb.py`.
+- **30 pytest tests.** 19 run in CI on small fixtures with hand-checked answers;
+  11 run on the real data and pin its results, and skip when it isn't fetched.
+- **Edge cases are tested exactly:** a layover that leaves exactly 25 minutes,
+  each exclusion type, ties in the airport ranking, an airport with only
+  cancelled flights, and an 11th airport that must be left out.
+- **Data checks** in `sql/checks/` look for missing fields, airport codes that
+  aren't three letters, impossible times, and a delay on a cancelled or diverted
+  leg. They run against every source, and against a file of bad rows to prove
+  each one fires.
+- **Snapshots** pin each 2025 month's row count and the headline results, so a
+  reissued file shows up as a failing test.
+- **CI** runs ruff, ruff format, sqlfluff, pytest and the web build on every
+  push to `main` and every pull request.
 
-Expected output: `DuckDB <version> OK: SELECT 1 -> 1`.
+## Results
 
-Dependencies are declared in `pipeline/pyproject.toml`, mirrored in
-`pipeline/requirements.txt`.
+### The 10 busiest airports, 2025
 
-## Data
-
-From `pipeline/`, `python scripts/fetch_bts.py 2025` downloads all twelve 2025
-months (about 350 MB zipped) into `data/raw/`, checks each against
-`data/SHA256SUMS`, and writes a Parquet copy of each to `data/parquet/` (169 MB
-for the year, against 3.2 GB of CSV). Steps already done are skipped. The first
-milestone only needs January: `python scripts/fetch_bts.py 2025 --months 1`.
-Raw files, Parquet and `.duckdb` databases are git-ignored.
-
-- Starter month: [BTS January 2025 starter ZIP](https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_1.zip)
-- Field definitions: [BTS on-time field dictionary](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ)
-
-Fields the comparison relies on: `FlightDate`, `Origin`, `Dest`, `CRSArrTime`
-(scheduled arrival, local time, `hhmm`), `ArrDelay` (signed minutes; negative =
-early), `Cancelled`, `Diverted`. Confirm names against the dictionary and the
-CSV header when you load your month.
-
-DuckDB can query the CSV directly, e.g.
-`SELECT * FROM read_csv_auto('data/raw/<file>.csv') LIMIT 5;`
-
-## The metric
-
-**One source row = one flight leg.**
-
-### Cohort
-
-For a comparison, both options share one cohort of historical inbound flights:
-
-- same inbound **origin** airport,
-- destination **ATL**,
-- scheduled local arrival time (`CRSArrTime`) inside a stated **window**
-  (e.g. 14:00–15:00),
-- over a stated **date range** (e.g. 2025-01-01 to 2025-01-31).
-
-The date range and time window are always reported with the result. Because
-both options take the same inbound flight, they use the **same cohort and the
-same denominator**; only the layover length differs.
-
-### Calculation
-
-```
-remaining_minutes = scheduled_layover_minutes - arrival_delay_minutes
-below_buffer      = remaining_minutes < minimum_buffer_minutes
-```
-
-- `arrival_delay_minutes` is signed `ArrDelay`, so early gate arrivals add time.
-- A flight counts as below buffer only when strictly less than the buffer;
-  exactly equal is not below.
-- Example: a 25-minute delay leaves 20 minutes on a 45-minute layover and 65
-  minutes on a 90-minute layover. With a 25-minute buffer, it counts as below
-  buffer for the 45-minute option only.
-
-### Denominator and exclusions
-
-- **Eligible** = completed arrivals with a valid (non-null) `ArrDelay`.
-- **Excluded and counted separately**, in this order so each row is counted
-  once: cancelled (`Cancelled = 1`), diverted (`Diverted = 1`), then missing
-  `ArrDelay` among the rest.
-- `cohort rows = eligible + cancelled + diverted + missing delay`.
-- An empty eligible set produces an **unavailable** result, not 0%.
-
-### Output (per option)
-
-- traveler-provided fare and scheduled layover,
-- below-buffer count,
-- eligible sample count,
-- below-buffer share (`below / eligible`),
-- date coverage (range and time window), plus exclusion counts.
-
-The trade-off is explained as the **fare difference** alongside the **change in
-below-buffer share**, e.g. "Option A saves $84; in Jan 2025, 18 of 212
-comparable arrivals (8.5%) would have left under 25 minutes, vs 2 of 212 (0.9%)
-for Option B."
-
-The result describes historical time remaining before the next scheduled
-departure. It is not a prediction and not a misconnect probability: it ignores
-gate distance, minimum connection times, and whether the outbound also left
-late.
-
-## First milestone
-
-Done: `pipeline/sql/layover_comparison.sql` compares a **45-minute** and a
-**90-minute** layover with a **25-minute** buffer for RDU -> ATL arrivals
-scheduled 08:00-10:00 in January 2025.
-
-| Layover | Eligible | Below buffer | Share |
-| ---: | ---: | ---: | ---: |
-| 45 min | 74 | 10 | 13.5% |
-| 90 min | 74 | 4 | 5.4% |
-
-In words: in Jan 2025, 10 of 74 comparable morning RDU arrivals (13.5%) would
-have left under 25 minutes on a 45-minute layover, vs 4 of 74 (5.4%) on a
-90-minute one. 3 cancelled flights were excluded.
-
-Run it, and the tests, from `pipeline/`:
-
-```powershell
-python scripts\run_sql.py sql\layover_comparison.sql
-python -m pytest
-```
-
-See [pipeline/sql/README.md](pipeline/sql/README.md) for the staging layer, the
-fixture cases, linting, and the exact source file the numbers come from.
-
-## Second milestone: the 10 busiest airports, 2025
-
-`pipeline/sql/hub_summary.sql` applies the same rule to every arrival into the
-10 US airports with the most scheduled arrivals, January to December 2025:
+From [`hub_summary.sql`](pipeline/sql/hub_summary.sql) and
+[`hub_layover_curve.sql`](pipeline/sql/hub_layover_curve.sql):
 
 | Changing planes at | Flights landed | Rushed on a 45-min layover | Time to leave |
 | --- | ---: | ---: | ---: |
@@ -232,32 +136,106 @@ fixture cases, linting, and the exact source file the numbers come from.
 | Los Angeles (LAX) | 188,869 | 15.3% | 1 hr 37 min |
 | Seattle (SEA) | 162,971 | 16.9% | 1 hr 31 min |
 
-"Rushed" means under 25 minutes from landing to your next flight's departure
-(the SQL calls it "below the buffer"). "Time to leave" is the shortest layover
-at which, out of 20 flights, 19 would have let you reach your next flight
-without rushing. `hub_layover_curve.sql` gives every layover from 30 to 180
-minutes, and `scripts/make_chart.py` draws the chart at the top of this page
-from both. Cancelled and diverted flights are counted separately, not as rushed.
+"Flights landed" counts eligible arrivals; cancelled and diverted flights are
+reported separately.
 
-Two limits: it only looks at the inbound flight (late departures would give
-some of the time back), and a cancelled inbound is a different problem than a
-rushed connection. Run it from `pipeline/` with
-`python scripts\run_sql.py sql\hub_summary.sql --source year`.
+### First check: RDU to ATL mornings, January 2025
 
-## APIs and keys
+The first milestone was one route, small enough to verify by hand:
+[`layover_comparison.sql`](pipeline/sql/layover_comparison.sql) compares a 45-
+and a 90-minute layover for flights from Raleigh-Durham scheduled to land in
+Atlanta between 8 and 10 AM.
 
-See [docs/apis.md](docs/apis.md) for every data source and API the product is
-likely to need, which ones need keys, and when. Only BTS data is needed for the
-first milestone, and it needs no key. For later keys, copy `.env.example` to
-`.env` (git-ignored):
+| Layover | Eligible | Below the buffer | Share |
+| ---: | ---: | ---: | ---: |
+| 45 min | 74 | 10 | 13.5% |
+| 90 min | 74 | 4 | 5.4% |
 
-```powershell
-Copy-Item .env.example .env
+Three cancelled flights were left out. With 74 flights this is a check of the
+pipeline, not a finding; the full year above is the result.
+
+## Getting started
+
+**Prerequisites:** Python 3.11+ and about 4 GB of free disk for the 2025 data.
+Chrome or Edge only to redraw the chart; Node 20+ only for `web/`.
+
+```sh
+cd pipeline
+python -m venv .venv
+source .venv/bin/activate              # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+
+python scripts/fetch_bts.py 2025       # download, verify and convert all 12 months
+python scripts/run_sql.py sql/hub_summary.sql --source year
+python -m pytest
 ```
 
-## Later integrations (not started)
+Other useful commands, from `pipeline/`:
 
-- [SerpApi Google Flights docs](https://serpapi.com/google-flights-api) for automatic fare lookup.
-- [Chrome side-panel docs](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) for showing the comparison beside Google Flights.
+```sh
+python scripts/run_sql.py sql/hub_summary.sql --source hubs   # any query, against a fixture
+python scripts/make_chart.py --fonts <folder with Inter and Geist .woff2 files>
+ruff check . && ruff format --check . && sqlfluff lint sql
+```
 
-Any API keys go in an untracked `.env`; never commit them.
+The comparison page (placeholder for now):
+
+```sh
+cd web
+npm install
+npm run dev                            # http://localhost:5173
+```
+
+## Project structure
+
+```
+connection-window/
+├── .github/workflows/ci.yml   lint, test and build on every push and pull request
+├── docs/
+│   ├── apis.md                data sources and APIs, and when each needs a key
+│   └── img/                   the chart at the top of this README
+├── pipeline/
+│   ├── data/
+│   │   ├── SHA256SUMS         hash of every BTS file the results come from
+│   │   ├── raw/               BTS ZIPs and CSVs (git-ignored)
+│   │   ├── parquet/           typed Parquet copies (git-ignored)
+│   │   └── db/                local DuckDB files (git-ignored)
+│   ├── fixtures/              small CSVs with hand-checked answers
+│   ├── scripts/
+│   │   ├── fetch_bts.py       download, verify and convert BTS months
+│   │   ├── run_sql.py         run any SQL file against real data or a fixture
+│   │   ├── make_chart.py      draw the README chart
+│   │   └── check_duckdb.py    DuckDB smoke check
+│   ├── sql/
+│   │   ├── staging/           stg_flights
+│   │   ├── intermediate/      int_hub_* views
+│   │   ├── checks/            data checks
+│   │   ├── hub_summary.sql
+│   │   ├── hub_layover_curve.sql
+│   │   ├── layover_comparison.sql
+│   │   ├── eligible_arrivals.sql
+│   │   └── README.md          columns, fixtures and expected results
+│   └── tests/
+│       └── test_queries.py
+└── web/                       React + TypeScript + Vite comparison page
+```
+
+## Limitations
+
+- **Inbound flights only.** It assumes the next flight left on time; a late
+  departure gives some of the time back, so the results lean cautious.
+- **No airport layout.** Gate distance, terminal changes and airline minimum
+  connection times aren't modeled.
+- **Cancellations are a different problem.** A cancelled inbound is counted
+  separately, not as a rushed connection.
+- **One year, reporting airlines only.** It's a record of 2025, not a
+  prediction.
+
+## Roadmap
+
+- Pair each arrival with real departure delays at the connecting airport
+- Break results down by month, time of day and airline
+- Build the comparison page in `web/`: two quoted fares side by side, each with
+  its historical risk
+- Automatic fare lookup and a Google Flights side panel; keys go in `.env`
+  (copy `.env.example`, never committed), see [`docs/apis.md`](docs/apis.md)
