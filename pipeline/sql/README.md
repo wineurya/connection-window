@@ -14,6 +14,7 @@ where a fare quote came from.
 | `intermediate/int_hub_arrivals.sql` | The hub cohort both hub queries read: `int_hub_params` (date range, buffer, airport count), `int_hub_arrivals` (each arrival's status), `int_hub_airports` (the busiest airports and their counts) and `int_hub_delay_counts` (eligible arrivals per airport and delay). |
 | `hub_summary.sql` | One row per busiest airport: its counts and the shortest layover that keeps 19 of 20 arrivals at or above the buffer. |
 | `hub_layover_curve.sql` | The same airports, below-buffer count and share at every layover from 30 to 180 minutes. |
+| `checks/*.sql` | Data checks. Each returns the rows that break one rule, so a clean source returns nothing. |
 
 Queries read `stg_flights` or the `int_` views. `scripts/run_sql.py` builds all
 of them over the real data or a synthetic fixture, so one file runs against any
@@ -31,6 +32,7 @@ python scripts\run_sql.py sql\layover_comparison.sql
 | `zero` | `fixtures/flights_zero_eligible.csv` | Synthetic route with no eligible arrivals |
 | `year` | `data/parquet/ontime_2025_*.parquet` (must be all 12) | BTS January to December 2025 (git-ignored) |
 | `hubs` | `fixtures/flights_hubs.csv` | Synthetic airports for the hub queries |
+| `bad` | `fixtures/flights_bad.csv` | One row per data-check rule broken, plus one clean row |
 
 `python scripts\fetch_bts.py 2025` downloads the months that aren't in
 `data/raw/` yet and writes a Parquet copy of each to `data/parquet/`. The year
@@ -127,11 +129,25 @@ Real (`--source year`), all of 2025, busiest first:
 
 2,325,789 eligible arrivals across the ten, out of 7,001,619 flights in the year.
 
+## Data checks
+
+Each file in `checks/` returns the rows of `stg_flights` that break one rule:
+
+- `stg_flights_valid_fields.sql`: every field present, airport codes three
+  letters, scheduled arrival a real time (BTS writes midnight as 2400).
+- `stg_flights_delay_only_when_completed.sql`: no arrival delay on a cancelled
+  or diverted leg. Every query relies on this when it counts exclusions first.
+
+The tests run every check against every source and expect no rows, and run them
+against `--source bad` to prove each one fires. A full-year test also pins the
+row count of each month, so a missing or reissued month shows up.
+
 ## Tests and linting
 
 `tests/test_queries.py` checks that every source stages to the same columns and
-types, and that the queries return the tables above exactly. The real-data
-tests skip when the Parquet files aren't in `data/parquet/`, which is the case in CI.
+types, that the queries return the tables above exactly, and that the data
+checks find nothing. The real-data tests skip when the Parquet files aren't in
+`data/parquet/`, which is the case in CI.
 
 SQL is linted with `sqlfluff` (DuckDB dialect, all lowercase; config in
 `pipeline/.sqlfluff`) and Python with `ruff`. CI runs all three.

@@ -37,10 +37,11 @@ Two milestones are done: one route as a first check, then a full year at the
 - **First result:** for RDU -> ATL morning arrivals in January 2025, 13.5% (10 of
   74) would have left under 25 minutes on a 45-minute layover, vs 5.4% (4 of 74)
   on a 90-minute one. Details under [First milestone](#first-milestone).
-- **Tests:** 18 pytest checks. 12 run on small synthetic files with
+- **Tests:** 30 pytest checks. 19 run on small synthetic files with
   hand-checked answers (exact thresholds, ties in the airport ranking, an empty
-  cohort reported as unavailable, not 0%). 6 pin the real data and skip when the
-  BTS files aren't downloaded, as in CI.
+  cohort reported as unavailable, not 0%, and data checks that have to catch a
+  file of bad rows). 11 run the same checks on the real data and pin its results;
+  they skip when the BTS data isn't fetched, as in CI.
 - **CI:** GitHub Actions runs ruff, sqlfluff, the tests and the web build on
   every push to `main` and every pull request.
 

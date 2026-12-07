@@ -31,19 +31,73 @@ def exclusions(row: dict) -> tuple[int, int, int]:
     return row["cancelled_count"], row["diverted_count"], row["missing_delay_count"]
 
 
+# --- checks/*.sql -------------------------------------------------------------
+
+ALL_SOURCES = [
+    "checks",
+    "zero",
+    "hubs",
+    pytest.param("real", marks=needs_real),
+    pytest.param("year", marks=needs_year),
+]
+DATA_CHECKS = sorted((SQL_DIR / "checks").glob("*.sql"))
+
+
+@pytest.mark.parametrize("check", DATA_CHECKS, ids=lambda path: path.stem)
+@pytest.mark.parametrize("source", ALL_SOURCES)
+def test_data_check_finds_nothing(source, check):
+    # Each check returns the rows that break its rule, so a clean source returns none.
+    assert run(f"checks/{check.name}", source) == []
+
+
+def test_data_checks_catch_bad_rows():
+    # A check is only worth running if it fires: flights_bad.csv has one bad row
+    # per rule and one clean row.
+    problems = run("checks/stg_flights_valid_fields.sql", "bad")
+    assert sorted(row["problem"] for row in problems) == [
+        "airport code is not three letters",
+        "missing airport",
+        "missing flight_date",
+        "missing scheduled arrival",
+        "missing status flag",
+        "scheduled arrival is not a valid hhmm",
+    ]
+    flagged = run("checks/stg_flights_delay_only_when_completed.sql", "bad")
+    assert sorted((row["is_cancelled"], row["is_diverted"]) for row in flagged) == [
+        (False, True),
+        (True, False),
+    ]
+
+
+@needs_year
+def test_year_has_every_month():
+    # Pinned to data/SHA256SUMS, like the snapshots below: one file per month,
+    # no gaps, nothing outside 2025.
+    months = connect("year").sql(
+        "select month(flight_date) as month, count(*) as flights, min(flight_date) as first_day "
+        "from stg_flights group by month order by month"
+    )
+    assert [(month, flights) for month, flights, _ in months.fetchall()] == [
+        (1, 539_747),
+        (2, 504_884),
+        (3, 600_872),
+        (4, 583_950),
+        (5, 605_648),
+        (6, 611_575),
+        (7, 631_428),
+        (8, 602_378),
+        (9, 562_439),
+        (10, 605_844),
+        (11, 570_550),
+        (12, 582_304),
+    ]
+    assert {first_day.year for _, _, first_day in months.fetchall()} == {2025}
+
+
 # --- staging/stg_flights.sql --------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "source",
-    [
-        "checks",
-        "zero",
-        "hubs",
-        pytest.param("real", marks=needs_real),
-        pytest.param("year", marks=needs_year),
-    ],
-)
+@pytest.mark.parametrize("source", ALL_SOURCES)
 def test_stg_flights_schema(source):
     # Every source has to stage to the same columns and types, or a query that
     # passes on the fixtures can still break on the real month.
