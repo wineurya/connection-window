@@ -14,6 +14,7 @@ Usage (from pipeline/):
     python scripts/run_sql.py sql/layover_comparison.sql --source zero    # empty-cohort fixture
     python scripts/run_sql.py sql/hub_summary.sql --source year           # all of 2025
     python scripts/run_sql.py sql/hub_summary.sql --source hubs           # hub fixture
+    python scripts/run_sql.py sql/checks/stg_flights_valid_fields.sql --source bad  # a data check
     python scripts/run_sql.py --sql "describe stg_flights"                # one-off query
 """
 
@@ -57,6 +58,7 @@ def source_files(source: str) -> list[Path]:
 
 
 def has_source(source: str) -> bool:
+    """True when every file the source needs is there (all 12 months for the year)."""
     files = source_files(source)
     return len(files) == EXPECTED_FILES.get(source, 1)
 
