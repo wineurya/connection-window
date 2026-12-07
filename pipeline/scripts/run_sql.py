@@ -25,7 +25,8 @@ PIPELINE = Path(__file__).resolve().parent.parent
 STAGING_SQL = PIPELINE / "sql" / "staging" / "stg_flights.sql"
 SOURCES = {
     "real": PIPELINE / "data" / "raw" / "ontime_2025_01.csv",
-    "year": PIPELINE / "data" / "raw" / "ontime_2025_*.csv",
+    # Parquet copies of the twelve 2025 CSVs, written by fetch_bts.py.
+    "year": PIPELINE / "data" / "parquet" / "ontime_2025_*.parquet",
     "checks": PIPELINE / "fixtures" / "flights_checks.csv",
     "zero": PIPELINE / "fixtures" / "flights_zero_eligible.csv",
     "hubs": PIPELINE / "fixtures" / "flights_hubs.csv",
@@ -67,7 +68,11 @@ def connect(source: str) -> duckdb.DuckDBPyConnection:
 
     con = duckdb.connect()
     files = [str(f) for f in source_files(source)]
-    con.read_csv(files, header=True, dtype=RAW_TYPES).create_view("raw_flights")
+    if SOURCES[source].suffix == ".parquet":
+        raw = con.read_parquet(files)  # types were pinned when the Parquet was written
+    else:
+        raw = con.read_csv(files, header=True, dtype=RAW_TYPES)
+    raw.create_view("raw_flights")
     con.execute(STAGING_SQL.read_text(encoding="utf-8"))
     return con
 

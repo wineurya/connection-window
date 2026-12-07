@@ -53,7 +53,8 @@ Two milestones are done: one route as a first check, then a full year at the
 | `pipeline/sql/` | Comparison SQL. Queries read the `stg_flights` staging view. |
 | `pipeline/scripts/run_sql.py` | Runs a SQL file against the real month or a fixture. |
 | `pipeline/scripts/check_duckdb.py` | `SELECT 1` smoke check. |
-| `pipeline/scripts/fetch_bts.py` | Downloads and unpacks BTS months into `data/raw/`. |
+| `pipeline/scripts/fetch_bts.py` | Downloads BTS months, checks them against `data/SHA256SUMS`, and writes Parquet copies. |
+| `pipeline/data/SHA256SUMS` | SHA-256 of every BTS file the results come from. |
 | `pipeline/fixtures/` | Tiny synthetic CSVs with hand-checked answers. |
 | `pipeline/tests/` | pytest checks for the staging view and queries. |
 | `pipeline/data/raw/` | Put downloaded BTS ZIP/CSV files here. Git-ignored. |
@@ -109,10 +110,11 @@ Dependencies are declared in `pipeline/pyproject.toml`, mirrored in
 ## Data
 
 From `pipeline/`, `python scripts/fetch_bts.py 2025` downloads all twelve 2025
-months (about 350 MB zipped, 3.2 GB unpacked) into `data/raw/`, skipping any
-already there. The first milestone only needs January:
-`python scripts/fetch_bts.py 2025 --months 1`. Raw files and `.duckdb`
-databases are git-ignored.
+months (about 350 MB zipped) into `data/raw/`, checks each against
+`data/SHA256SUMS`, and writes a Parquet copy of each to `data/parquet/` (169 MB
+for the year, against 3.2 GB of CSV). Steps already done are skipped. The first
+milestone only needs January: `python scripts/fetch_bts.py 2025 --months 1`.
+Raw files, Parquet and `.duckdb` databases are git-ignored.
 
 - Starter month: [BTS January 2025 starter ZIP](https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_1.zip)
 - Field definitions: [BTS on-time field dictionary](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ)
