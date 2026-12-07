@@ -1,7 +1,7 @@
 """Data tests for the staging view and the comparison queries.
 
 Fixture expectations are exact and match sql/README.md. The real-data tests
-skip when the BTS CSVs haven't been downloaded (e.g. in CI).
+skip when the BTS data hasn't been fetched (e.g. in CI).
 """
 
 import functools
@@ -13,10 +13,10 @@ from run_sql import PIPELINE, SOURCES, connect, has_source
 SQL_DIR = PIPELINE / "sql"
 
 needs_real = pytest.mark.skipif(
-    not SOURCES["real"].exists(), reason="BTS Jan 2025 CSV not in data/raw/"
+    not SOURCES["real"].exists(), reason="BTS Jan 2025 not in data/parquet/"
 )
 needs_year = pytest.mark.skipif(
-    not has_source("year"), reason="BTS 2025 CSVs (all 12 months) not in data/raw/"
+    not has_source("year"), reason="BTS 2025 (all 12 months) not in data/parquet/"
 )
 
 

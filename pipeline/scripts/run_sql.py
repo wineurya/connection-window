@@ -27,8 +27,8 @@ PIPELINE = Path(__file__).resolve().parent.parent
 STAGING_SQL = PIPELINE / "sql" / "staging" / "stg_flights.sql"
 INTERMEDIATE_DIR = PIPELINE / "sql" / "intermediate"
 SOURCES = {
-    "real": PIPELINE / "data" / "raw" / "ontime_2025_01.csv",
-    # Parquet copies of the twelve 2025 CSVs, written by fetch_bts.py.
+    # Parquet copies of the BTS CSVs, written by fetch_bts.py.
+    "real": PIPELINE / "data" / "parquet" / "ontime_2025_01.parquet",
     "year": PIPELINE / "data" / "parquet" / "ontime_2025_*.parquet",
     "checks": PIPELINE / "fixtures" / "flights_checks.csv",
     "zero": PIPELINE / "fixtures" / "flights_zero_eligible.csv",
