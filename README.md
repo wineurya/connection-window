@@ -65,10 +65,11 @@ You need:
 - Chrome or Edge, to redraw the graphics
 - Node 20 or later, for the comparison page in `web/`
 
-Run these from the repo root. They install the packages, fetch the 2025 data, print the summary and run the tests:
+These clone the repo, install the packages, fetch the 2025 data, print the summary and run the tests:
 
 ```sh
-cd pipeline
+git clone https://github.com/wineurya/connection-window.git
+cd connection-window/pipeline
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
