@@ -263,6 +263,18 @@ def test_hub_curve_matches_summary(source):
             assert curve[(airport, shortest - 1)]["below_buffer_share"] > target
 
 
+@pytest.mark.parametrize("source", ["hubs", pytest.param("year", marks=needs_year)])
+def test_hub_daily_delays_add_up(source):
+    # The dashboard draws one dot per row. Split by day, the arrivals must still
+    # add up to the summary's eligible arrivals, with one row per day and delay.
+    daily = run("hub_daily_delays.sql", source)
+    summary = run("hub_summary.sql", source)
+
+    assert sum(r["arrival_count"] for r in daily) == sum(r["eligible_arrivals"] for r in summary)
+    assert len({(r["flight_date"], r["arr_delay_minutes"]) for r in daily}) == len(daily)
+    assert all(r["arrival_count"] > 0 for r in daily)
+
+
 @needs_year
 def test_year_snapshot():
     # Pinned to the 2025 files in data/SHA256SUMS. If BTS reissues a month
@@ -288,3 +300,4 @@ def test_year_snapshot():
     assert exclusions(atl) == (4_752, 892, 0)
     assert curve[("ATL", 45)]["below_buffer_count"] == 48_973
     assert curve[("ATL", 90)]["below_buffer_count"] == 20_218
+    assert len(run("hub_daily_delays.sql", "year")) == 109_036
