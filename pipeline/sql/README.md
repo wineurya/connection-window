@@ -11,9 +11,10 @@ where a fare quote came from.
 | `staging/stg_flights.sql` | One row per flight leg: the columns we use, renamed to snake_case and typed. The only place raw BTS names appear. |
 | `eligible_arrivals.sql` | Eligible RDU -> ATL arrivals for the month, any time of day. |
 | `layover_comparison.sql` | 45- vs 90-minute layover at a 25-minute buffer. |
-| `intermediate/int_hub_arrivals.sql` | The hub cohort both hub queries read: `int_hub_params` (date range, buffer, airport count), `int_hub_arrivals` (each arrival's status), `int_hub_airports` (the busiest airports and their counts) and `int_hub_delay_counts` (eligible arrivals per airport and delay). |
+| `intermediate/int_hub_arrivals.sql` | The hub cohort both hub queries read: `int_hub_params` (date range, buffer, airport count), `int_hub_arrivals` (each arrival's date and status), `int_hub_airports` (the busiest airports and their counts) and `int_hub_delay_counts` (eligible arrivals per airport and delay). |
 | `hub_summary.sql` | One row per busiest airport: its counts and the shortest layover that keeps 19 of 20 arrivals at or above the buffer. |
 | `hub_layover_curve.sql` | The same airports, below-buffer count and share at every layover from 30 to 180 minutes. |
+| `hub_daily_delays.sql` | Eligible arrivals at the same airports, one row per day and arrival delay. The dashboard draws one dot per row. |
 | `checks/*.sql` | Data checks. Each returns the rows that break one rule, so a clean source returns nothing. |
 
 Queries read `stg_flights` or the `int_` views. `scripts/run_sql.py` builds all
@@ -60,7 +61,9 @@ airport count are set once, in `int_hub_params`.
 
 A test checks that the curve and the summary agree on the ranking and counts,
 that the curve never rises as the layover grows, and that the shortest layover
-is the first point on the curve at or under 5%.
+is the first point on the curve at or under 5%. Another checks that the rows of
+`hub_daily_delays.sql` add up to the summary's eligible arrivals, one row per
+day and delay.
 
 ## layover_comparison.sql
 
@@ -128,6 +131,7 @@ Real (`--source year`), all of 2025, busiest first:
 | MCO | 157,555 | 20.5% | 8.6% | 127 |
 
 2,325,789 eligible arrivals across the ten, out of 7,001,619 flights in the year.
+`hub_daily_delays.sql` splits them into 109,036 rows of day and delay.
 
 ## Data checks
 

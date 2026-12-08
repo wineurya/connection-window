@@ -16,6 +16,7 @@ select
 -- One row per scheduled arrival in the date range, with its status.
 create or replace view int_hub_arrivals as
 select
+    stg_flights.flight_date,
     stg_flights.dest_airport as airport,
     stg_flights.arr_delay_minutes,
     case
