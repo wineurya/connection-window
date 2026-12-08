@@ -4,6 +4,11 @@ A data pipeline that measures how much time to leave between connecting flights.
 
 [![ci](https://github.com/wineurya/connection-window/actions/workflows/ci.yml/badge.svg)](https://github.com/wineurya/connection-window/actions/workflows/ci.yml)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/dashboard-dark.png">
+  <img src="docs/img/dashboard-light.png" alt="Dashboard: 7,001,619 flights; the time to leave between connecting flights runs from 1 hr 31 min at Seattle to 2 hr 21 min at Dallas/Fort Worth; a field of 56,214 faint dots, one per day and minute to spare on a 45-minute layover, shows 427,712 arrivals (18.4%) rushed.">
+</picture>
+
 ## What it answers
 
 Booking sites show a fare and a total trip time, but not how often a connection works. The cheaper ticket can have the shorter layover, and a missed connection can cost you hours. Connection Window measures that risk from real arrivals, so you can weigh it against the fare difference. A comparison page that puts the two side by side comes next.
@@ -44,12 +49,7 @@ The bracketed steps are SQL that DuckDB runs in memory over the Parquet files. [
 
 ## Results for the 10 busiest airports
 
-The dashboard shows the time to leave at each airport and every day of 2025 as a field of dots:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/dashboard-dark.png">
-  <img src="docs/img/dashboard-light.png" alt="Dashboard: 7,001,619 flights; the time to leave between connecting flights runs from 1 hr 31 min at Seattle to 2 hr 21 min at Dallas/Fort Worth; a field of 56,214 faint dots, one per day and minute to spare on a 45-minute layover, shows 427,712 arrivals (18.4%) rushed.">
-</picture>
+The dashboard at the top shows the time to leave at each airport, and every day of 2025 as a field of dots.
 
 Seattle needed 1&nbsp;hr 31&nbsp;min for 19 of 20 arrivals to land with at least 25 minutes to spare. Dallas/Fort Worth needed 2&nbsp;hr 21&nbsp;min. On a 45-minute layover, 427,712 of the 2.3 million arrivals (18.4%) left less than 25 minutes. Each dot is one day at one minute to spare, placed at how many arrivals landed with that much time. Rushed minutes are orange.
 
