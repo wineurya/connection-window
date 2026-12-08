@@ -22,6 +22,7 @@ The project uses one public dataset, with no API key:
 - **Size**: 7,001,619 flights between 352 airports, about 350&nbsp;MB zipped
 - **Fields used**: when each flight was scheduled to land, how late it landed, and whether it was cancelled or diverted
 - **Provenance**: the SHA-256 hash of every file, in [`pipeline/data/SHA256SUMS`](pipeline/data/SHA256SUMS)
+- **Where it lives**: not in this repo, because each month is over 200&nbsp;MB unzipped. [`fetch_bts.py`](pipeline/scripts/fetch_bts.py) downloads it from BTS into `pipeline/data/` and checks every file against those hashes. [Run it locally](#run-it-locally) has the steps.
 
 ## Tools and technologies
 
