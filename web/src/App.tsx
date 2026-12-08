@@ -1,17 +1,17 @@
-// Scaffold only. The interactive comparison and its visual design come after
-// the first real BTS query exists (see README "First milestone").
+// Scaffold only. The pipeline and the 2025 results are done; the interactive
+// comparison comes next (see "What I'd improve next" in the README).
 export default function App() {
   return (
     <main className="page">
       <h1>Connection Window</h1>
       <p className="lede">
-        Is the cheaper fare worth the shorter connection at ATL?
+        Is the cheaper fare worth the shorter connection?
       </p>
       <section className="status" role="status" aria-live="polite">
-        <h2>Data pending</h2>
+        <h2>Coming next</h2>
         <p>
-          Historical arrival data has not been loaded yet. Comparisons will
-          appear here once the first BTS query is in place.
+          The 2025 arrival data and results are ready. The fare comparison
+          will appear here next.
         </p>
       </section>
     </main>
