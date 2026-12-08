@@ -1,13 +1,13 @@
 # APIs and data sources
 
-What Connection Window needs, in the order you'll need it. Only the first
-section is required for the first milestone.
+What Connection Window uses now, and what it will need later. The pipeline
+uses only the two BTS sources, and neither needs a key.
 
 | Source | Needed for | Key? | Status |
 | --- | --- | --- | --- |
-| BTS On-Time Performance (PREZIP) | Arrival-delay history | No | **Required now** |
-| BTS field dictionary + lookup tables | Column meanings, carrier/airport codes | No | **Required now** |
-| OurAirports | Airport names, city, time zone hints for the UI | No | Soon (UI) |
+| BTS On-Time Performance (PREZIP) | Arrival-delay history | No | **In use** |
+| BTS field dictionary + lookup tables | Column meanings, carrier/airport codes | No | **In use** |
+| OurAirports | Airport names, city, time zone hints for the UI | No | Next (comparison page) |
 | SerpApi Google Flights | Automatic fare lookup | Yes | Later |
 | Chrome extension APIs | Side panel beside Google Flights | No | Later |
 | FlightAware AeroAPI | Data fresher than BTS; spot checks | Yes, paid | Optional |
@@ -18,14 +18,15 @@ variable ships to every visitor.
 
 ---
 
-## 1. BTS Reporting Carrier On-Time Performance — required now
+## 1. BTS Reporting Carrier On-Time Performance: in use
 
 The historical arrival data. No key, no API: monthly ZIP files of CSV.
 
 - Starter month: [BTS January 2025 starter ZIP](https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2025_1.zip)
 - URL pattern for other months (month is not zero-padded):
   `https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_<YYYY>_<M>.zip`
-- Save to `pipeline/data/raw/` (git-ignored).
+- Save to `pipeline/data/raw/` (git-ignored). `scripts/fetch_bts.py` does this
+  for a whole year.
 - One row = one flight leg. Fields used: `FlightDate`, `Origin`, `Dest`,
   `CRSArrTime` (local `hhmm`), `ArrDelay` (signed minutes), `Cancelled`,
   `Diverted`. Useful later: `Reporting_Airline`,
@@ -39,20 +40,20 @@ Notes:
 - Downloads are a few hundred MB unzipped per month. DuckDB can read the CSV
   directly; convert to Parquet once you load more than a couple of months.
 
-## 2. BTS field dictionary and lookup tables — required now
+## 2. BTS field dictionary and lookup tables: in use
 
-- [BTS on-time field dictionary](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ)
-  — definitions for every column (check sign and null behaviour of `ArrDelay`
+- [BTS on-time field dictionary](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ):
+  definitions for every column (check sign and null behaviour of `ArrDelay`
   here).
 - Lookup tables (carrier codes → names, airport IDs → codes/names) are linked as
   downloadable CSVs from the TranStats download pages for this table and from
   the [Aviation Support Tables](https://catalog.data.gov/dataset/aviation-support-tables).
   Use them to label carriers and airports in results.
 
-## 3. OurAirports — soon, for the UI
+## 3. OurAirports: next, for the comparison page
 
 Public-domain CSV of airports worldwide, refreshed nightly. Use for airport
-pickers and readable names ("ATL — Hartsfield-Jackson Atlanta").
+pickers and readable names ("ATL, Hartsfield-Jackson Atlanta").
 
 - [Open data downloads](https://ourairports.com/data/) (`airports.csv`)
 - [Data dictionary](https://ourairports.com/help/data-dictionary.html)
@@ -61,7 +62,7 @@ pickers and readable names ("ATL — Hartsfield-Jackson Atlanta").
 No key. Bundle a trimmed US-only subset with the web app rather than fetching
 it at runtime.
 
-## 4. SerpApi Google Flights — later, automatic fare lookup
+## 4. SerpApi Google Flights: later, automatic fare lookup
 
 - [SerpApi Google Flights docs](https://serpapi.com/google-flights-api)
 - Key: `SERPAPI_API_KEY` in `.env`. Paid plans with a small free tier; check
@@ -72,22 +73,22 @@ it at runtime.
   cabin before comparing. Keep this layer separate from the historical SQL: the
   calculation only takes a fare and a layover, wherever they came from.
 
-## 5. Chrome extension APIs — later, side panel
+## 5. Chrome extension APIs: later, side panel
 
 Google Flights has no public API. A side panel next to it would use:
 
-- [chrome.sidePanel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel)
-  — host the comparison page in the side panel (design the page for ~320px
+- [chrome.sidePanel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel):
+  host the comparison page in the side panel (design the page for ~320px
   width now).
-- [chrome.storage](https://developer.chrome.com/docs/extensions/reference/api/storage)
-  — remember the traveler's minimum buffer and last inputs.
-- [Content scripts](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts)
-  — only if you read itinerary details off the Google Flights page. That DOM is
+- [chrome.storage](https://developer.chrome.com/docs/extensions/reference/api/storage):
+  remember the traveler's minimum buffer and last inputs.
+- [Content scripts](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts):
+  only if you read itinerary details off the Google Flights page. That DOM is
   undocumented and changes without notice; treat it as fragile and review
   Google's terms before shipping it. Manual entry should always remain a
   fallback.
 
-## 6. FlightAware AeroAPI — optional
+## 6. FlightAware AeroAPI: optional
 
 Flight status and history fresher than BTS, useful to sanity-check a route or
 fill the BTS publication lag. Paid per query with a monthly minimum on tiers
