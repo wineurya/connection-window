@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "Connection Window web UI design tokens",
+    "note": "Minimal scaffold; full visual design is coming later (see README). Rules here are enforced by check/check.mjs. Change a value here, never in the script.",
+    "by": {
+      "H": "His words, do not change without asking.",
+      "A": "Agent's first value; tune by changing code, this file, and README together."
+    }
+  },
+  "scope": {
+    "root": "web",
+    "extensions": [".css", ".ts", ".tsx", ".html"],
+    "skipDirs": ["node_modules", "dist"],
+    "skipFiles": []
+  },
+  "color": {
+    "note": "No colors are defined yet. Hardcoded hex (#xxx) or rgb/hsl literals in CSS property values are off-palette; use CSS custom properties when colors are added. Register each new color here before using it.",
+    "palette": []
+  },
+  "type": {
+    "eyebrow": {
+      "note": "Eyebrow-style typography (all-caps labels, wide tracking, small-caps) is banned. Labels must use sentence case at the body type.",
+      "bannedTransforms": ["uppercase"],
+      "bannedCaps": ["small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps"],
+      "bannedPositiveLetterSpacing": true,
+      "bannedClassNames": [
+        "eyebrow", "kicker", "overline", "pretitle", "supertitle", "overtitle",
+        "uppercase", "small-caps", "tracking-wide", "tracking-wider", "tracking-widest"
+      ]
+    }
+  },
+  "waivers": {
+    "note": "Pre-existing violations in files not changed by this setup. Each entry has: rule, file, match, why. Matching is by rule, file, and a piece of the line's text — never by line number. Add an entry here to suppress a known finding; delete it once the fix lands.",
+    "list": []
+  }
+}
