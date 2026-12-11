@@ -48,7 +48,10 @@ Exit: 0 clean, 2 violations, 1 the checker itself could not run.
 from __future__ import annotations
 
 import ast
+import contextlib
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import re
@@ -56,6 +59,8 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tarfile
+import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -63,18 +68,46 @@ from pathlib import Path
 VERSION = "1.0.0"
 CONFIG_NAME = "design-lint.toml"
 
-UI_EXT = {".css", ".scss", ".sass", ".less", ".html", ".htm", ".jsx", ".tsx",
-          ".js", ".mjs", ".cjs", ".ts", ".vue", ".svelte", ".astro", ".mdx"}
+UI_EXT = {
+    ".css",
+    ".scss",
+    ".sass",
+    ".less",
+    ".html",
+    ".htm",
+    ".jsx",
+    ".tsx",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".vue",
+    ".svelte",
+    ".astro",
+    ".mdx",
+}
 STYLE_EXT = {".css", ".scss", ".sass", ".less"}
 PY_EXT = {".py"}
 SQL_EXT = {".sql"}
 SH_EXT = {".sh", ".bash"}
 
 DEFAULT_EXCLUDE = [
-    "**/node_modules/**", "**/dist/**", "**/build/**", "**/.next/**", "**/out/**",
-    "**/.venv/**", "**/venv/**", "**/__pycache__/**", "**/.git/**", "**/coverage/**",
-    "**/*.min.js", "**/*.min.css", "**/vendor/**", "**/.worktrees/**",
-    "**/.claude/worktrees/**", "tools/design-lint/**",
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/.next/**",
+    "**/out/**",
+    "**/.venv/**",
+    "**/venv/**",
+    "**/__pycache__/**",
+    "**/.git/**",
+    "**/coverage/**",
+    "**/*.min.js",
+    "**/*.min.css",
+    "**/vendor/**",
+    "**/.worktrees/**",
+    "**/.claude/worktrees/**",
+    "tools/design-lint/**",
 ]
 
 CORE_RULES = {
@@ -100,17 +133,17 @@ CORE_RULES = {
 
 @dataclass
 class Finding:
-    path: str          # repo-relative, posix
+    path: str  # repo-relative, posix
     line: int
     rule: str
-    level: str         # error | warn
+    level: str  # error | warn
     msg: str
     fix: str = ""
-    text: str = ""     # the offending line, for fingerprints
+    text: str = ""  # the offending line, for fingerprints
 
     def fingerprint(self) -> str:
         norm = re.sub(r"\s+", " ", self.text.strip())
-        return hashlib.sha1(f"{self.path}|{self.rule}|{norm}".encode()).hexdigest()[:16]
+        return hashlib.sha1(f"{self.path}|{self.rule}|{norm}".encode(), usedforsecurity=False).hexdigest()[:16]
 
     def render(self) -> str:
         loc = f"{self.path}:{self.line}" if self.line else self.path
@@ -170,7 +203,7 @@ def glob_re(pattern: str) -> re.Pattern:
                 out.append(re.escape(c))
                 i += 1
             else:
-                alts = pattern[i + 1:j].split(",")
+                alts = pattern[i + 1 : j].split(",")
                 out.append("(?:" + "|".join(re.escape(a) for a in alts) + ")")
                 i = j + 1
         else:
@@ -183,9 +216,9 @@ def glob_re(pattern: str) -> re.Pattern:
 
 
 def matches(path: str, patterns: list[str]) -> bool:
-    for p in patterns:
-        p = p.rstrip("/")
-        if glob_re(p).match(path) or (not any(ch in p for ch in "*?{") and path.startswith(p + "/")):
+    for pattern in patterns:
+        pat = pattern.rstrip("/")
+        if glob_re(pat).match(path) or (not any(ch in pat for ch in "*?{") and path.startswith(pat + "/")):
             return True
     return False
 
@@ -237,8 +270,11 @@ class Config:
                 raise ConfigError(f"[[rule]] {r['id']}: bad pattern: {e}") from e
             level = r.get("level", "error")
             self.levels.setdefault(r["id"], level)
-            self.custom.append(CustomRule(r["id"], level, r.get("files", ["**"]), rx,
-                                          r["message"], r.get("fix", ""), r.get("exclude", [])))
+            self.custom.append(
+                CustomRule(
+                    r["id"], level, r.get("files", ["**"]), rx, r["message"], r.get("fix", ""), r.get("exclude", [])
+                )
+            )
 
         self.extras: list[Extra] = []
         for e in data.get("extra", []):
@@ -254,7 +290,7 @@ class Config:
         for k, reason in data.get("waivers", {}).items():
             m = re.match(r"^(.+?):(\d+)\s+(\S+)$", k.strip())
             if not m:
-                raise ConfigError(f"[waivers] {k!r}: use \"path:line rule-id\" = \"reason\"")
+                raise ConfigError(f'[waivers] {k!r}: use "path:line rule-id" = "reason"')
             self.waivers[f"{m.group(1)}:{m.group(2)} {m.group(3)}"] = reason
 
         self.token_files: list[str] = self._resolve_token_files()
@@ -295,8 +331,9 @@ def find_root(start: Path) -> Path:
         if (d / CONFIG_NAME).exists():
             return d
     try:
-        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start,
-                             capture_output=True, text=True, check=True).stdout.strip()
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True, check=True
+        ).stdout.strip()
         return Path(top)
     except (subprocess.CalledProcessError, FileNotFoundError):
         return start
@@ -350,7 +387,7 @@ def nearest_token(cfg: Config, lit: str) -> str:
     for val, name in cfg.palette.items():
         o = hex_rgb(val)
         if rgb and o:
-            d = sum((a - b) ** 2 for a, b in zip(rgb, o))
+            d = sum((a - b) ** 2 for a, b in zip(rgb, o, strict=False))
             if d < dist:
                 best, dist = (name, val), d
     if best:
@@ -378,16 +415,27 @@ def ignored(lines: list[str], idx: int, rule: str) -> bool:
 
 # --------------------------------------------------------------------------- UI rules
 
-LS_RE = re.compile(r"letter-spacing\s*:\s*([^;}\n\"']+)", re.I)
+LS_RE = re.compile(r"letter-spacing\s*:\s*([^;}\n\"']+)", re.IGNORECASE)
 LS_JS_RE = re.compile(r"letterSpacing\s*:\s*['\"]?([^,'\"}\n]+)")
-TT_RE = re.compile(r"text-transform\s*:\s*uppercase|textTransform\s*:\s*['\"]uppercase", re.I)
-SMALLCAPS_RE = re.compile(r"font-variant(?:-caps)?\s*:\s*(?:all-)?small-caps|fontVariant(?:Caps)?\s*:\s*['\"](?:all-)?small-caps", re.I)
+TT_RE = re.compile(r"text-transform\s*:\s*uppercase|textTransform\s*:\s*['\"]uppercase", re.IGNORECASE)
+SMALLCAPS_RE = re.compile(
+    r"font-variant(?:-caps)?\s*:\s*(?:all-)?small-caps|fontVariant(?:Caps)?\s*:\s*['\"](?:all-)?small-caps",
+    re.IGNORECASE,
+)
 CLASS_ATTR_RE = re.compile(r"\bclass(?:Name)?\s*=\s*(?:\{?\s*[`'\"])([^`'\"]*)")
-TW_EYEBROW_RE = re.compile(r"(?<![\w-])(?:uppercase|tracking-(?:wide|wider|widest)|tracking-\[\d*\.?\d+(?:em|px|rem)\])(?![\w-])")
-EYEBROW_CLASS_RE = re.compile(r"(?<![\w-])(?:eyebrow|kicker|overline|pretitle|supertitle|overtitle)(?![\w])", re.I)
-TRANSITION_ALL_RE = re.compile(r"transition(?:-property)?\s*:\s*['\"]?all\b|(?<![\w-])transition-all(?![\w-])", re.I)
+TW_EYEBROW_RE = re.compile(
+    r"(?<![\w-])(?:uppercase|tracking-(?:wide|wider|widest)|tracking-\[\d*\.?\d+(?:em|px|rem)\])(?![\w-])"
+)
+EYEBROW_CLASS_RE = re.compile(
+    r"(?<![\w-])(?:eyebrow|kicker|overline|pretitle|supertitle|overtitle)(?![\w])", re.IGNORECASE
+)
+TRANSITION_ALL_RE = re.compile(
+    r"transition(?:-property)?\s*:\s*['\"]?all\b|(?<![\w-])transition-all(?![\w-])", re.IGNORECASE
+)
 EASE_IN_RE = re.compile(r"(?<![\w-])ease-in(?!-out)(?![\w-])|\bease(?:In|_in)\b(?!Out)")
-GRADIENT_RE = re.compile(r"(?:repeating-)?(?:linear|radial|conic)-gradient\(|(?<![\w-])bg-gradient-to-|createLinearGradient|<linearGradient|<radialGradient")
+GRADIENT_RE = re.compile(
+    r"(?:repeating-)?(?:linear|radial|conic)-gradient\(|(?<![\w-])bg-gradient-to-|createLinearGradient|<linearGradient|<radialGradient"
+)
 DASH_RE = re.compile(r"[\u2014\u2013]")
 
 
@@ -430,8 +478,10 @@ def check_ui(cfg: Config, rel: str, lines: list[str]) -> list[Finding]:
                 lit = m.group(0)
                 if cfg.custom_props_are_tokens and re.match(r"^\s*--[\w-]+\s*:", code):
                     continue  # a token declaration: `--accent: #ff5a1f;`
-                before = code[max(0, m.start() - 12):m.start()]
-                if lit.startswith("#") and re.search(r"(?:href|to|id|for|xlink:href|hash)\s*=\s*\{?\s*['\"`]?$", before):
+                before = code[max(0, m.start() - 12) : m.start()]
+                if lit.startswith("#") and re.search(
+                    r"(?:href|to|id|for|xlink:href|hash)\s*=\s*\{?\s*['\"`]?$", before
+                ):
                     continue  # an anchor like href="#add", not a colour
                 n = normalize_color(lit)
                 if n in cfg.allow_literals:
@@ -441,41 +491,73 @@ def check_ui(cfg: Config, rel: str, lines: list[str]) -> list[Finding]:
 
         for m in LS_RE.finditer(code):
             if positive_spacing(m.group(1)):
-                add(i, "type/eyebrow", f"letter-spacing: {m.group(1).strip()} tracks text out into eyebrow text",
-                    "remove it; hierarchy comes from size, weight and colour, not tracking")
+                add(
+                    i,
+                    "type/eyebrow",
+                    f"letter-spacing: {m.group(1).strip()} tracks text out into eyebrow text",
+                    "remove it; hierarchy comes from size, weight and colour, not tracking",
+                )
         if not is_style:
             for m in LS_JS_RE.finditer(code):
                 if positive_spacing(m.group(1)):
-                    add(i, "type/eyebrow", f"letterSpacing {m.group(1).strip()} tracks text out into eyebrow text",
-                        "remove it; use sentence case and the type scale")
+                    add(
+                        i,
+                        "type/eyebrow",
+                        f"letterSpacing {m.group(1).strip()} tracks text out into eyebrow text",
+                        "remove it; use sentence case and the type scale",
+                    )
         if TT_RE.search(code):
-            add(i, "type/eyebrow", "text-transform: uppercase sets text in capitals",
-                "remove it and write the text in sentence case")
+            add(
+                i,
+                "type/eyebrow",
+                "text-transform: uppercase sets text in capitals",
+                "remove it and write the text in sentence case",
+            )
         if SMALLCAPS_RE.search(code):
             add(i, "type/eyebrow", "small-caps sets text in capitals", "remove it; use sentence case")
         if not is_style:
             for cm in CLASS_ATTR_RE.finditer(code):
                 for tw in TW_EYEBROW_RE.findall(cm.group(1)):
-                    add(i, "type/eyebrow", f"class `{tw}` makes eyebrow text",
-                        "drop the class; use sentence case and tight tracking")
+                    add(
+                        i,
+                        "type/eyebrow",
+                        f"class `{tw}` makes eyebrow text",
+                        "drop the class; use sentence case and tight tracking",
+                    )
                 for ec in EYEBROW_CLASS_RE.findall(cm.group(1)):
-                    add(i, "type/eyebrow", f"class `{ec}` names an eyebrow label",
-                        "remove the label or make it a plain heading in sentence case")
+                    add(
+                        i,
+                        "type/eyebrow",
+                        f"class `{ec}` names an eyebrow label",
+                        "remove the label or make it a plain heading in sentence case",
+                    )
         else:
-            for ec in re.findall(r"\.(eyebrow|kicker|overline|pretitle|supertitle|overtitle)\b", code, re.I):
+            for ec in re.findall(r"\.(eyebrow|kicker|overline|pretitle|supertitle|overtitle)\b", code, re.IGNORECASE):
                 add(i, "type/eyebrow", f"selector .{ec} styles eyebrow text", "remove the eyebrow style")
 
         if TRANSITION_ALL_RE.search(code):
-            add(i, "motion/transition-all", "transition: all animates every property, including layout",
-                "name the properties: transition: opacity 200ms, transform 200ms")
+            add(
+                i,
+                "motion/transition-all",
+                "transition: all animates every property, including layout",
+                "name the properties: transition: opacity 200ms, transform 200ms",
+            )
         if EASE_IN_RE.search(code):
-            add(i, "motion/ease-in", "ease-in starts slow, so UI feels laggy",
-                "use ease-out for enters and responses, ease-in-out for moves")
+            add(
+                i,
+                "motion/ease-in",
+                "ease-in starts slow, so UI feels laggy",
+                "use ease-out for enters and responses, ease-in-out for moves",
+            )
         if GRADIENT_RE.search(code):
             add(i, "surface/gradient", "a gradient", "use a flat token colour")
         if ext not in STYLE_EXT and DASH_RE.search(code):
-            add(i, "copy/dash", "an em or en dash in UI copy",
-                "use a comma, colon, period or parentheses; a hyphen for ranges")
+            add(
+                i,
+                "copy/dash",
+                "an em or en dash in UI copy",
+                "use a comma, colon, period or parentheses; a hyphen for ranges",
+            )
     return out
 
 
@@ -483,9 +565,9 @@ def check_ui(cfg: Config, rel: str, lines: list[str]) -> list[Finding]:
 
 # A SQL verb followed later by a clause word: "SELECT ... FROM", "UPDATE ... SET",
 # "INSERT INTO", "DELETE FROM", "CREATE TABLE", "DROP TABLE", "ALTER TABLE".
-SQL_VERB = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)\b", re.I)
-PLACEHOLDER_NAME = re.compile(r"placeholder|qmarks|marks$|^ph$|^qs$", re.I)
-SQL_CLAUSE = re.compile(r"\b(FROM|INTO|SET|TABLE|VIEW|INDEX|WHERE)\b", re.I)
+SQL_VERB = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)\b", re.IGNORECASE)
+PLACEHOLDER_NAME = re.compile(r"placeholder|qmarks|marks$|^ph$|^qs$", re.IGNORECASE)
+SQL_CLAUSE = re.compile(r"\b(FROM|INTO|SET|TABLE|VIEW|INDEX|WHERE)\b", re.IGNORECASE)
 
 
 def check_python(cfg: Config, rel: str, text: str, lines: list[str]) -> list[Finding]:
@@ -496,8 +578,17 @@ def check_python(cfg: Config, rel: str, text: str, lines: list[str]) -> list[Fin
         lvl = cfg.level("py/syntax")
         if lvl != "off":
             ln = e.lineno or 1
-            out.append(Finding(rel, ln, "py/syntax", lvl, f"syntax error: {e.msg}",
-                               "fix the syntax error at that line", lines[ln - 1] if 0 < ln <= len(lines) else ""))
+            out.append(
+                Finding(
+                    rel,
+                    ln,
+                    "py/syntax",
+                    lvl,
+                    f"syntax error: {e.msg}",
+                    "fix the syntax error at that line",
+                    lines[ln - 1] if 0 < ln <= len(lines) else "",
+                )
+            )
         return out
     lvl = cfg.level("py/fstring-sql")
     if lvl == "off":
@@ -512,10 +603,17 @@ def check_python(cfg: Config, rel: str, text: str, lines: list[str]) -> list[Fin
             if verb and SQL_CLAUSE.search(const, verb.end()):
                 idx = node.lineno - 1
                 if not ignored(lines, idx, "py/fstring-sql"):
-                    out.append(Finding(rel, node.lineno, "py/fstring-sql", lvl,
-                                       "an f-string builds SQL, so values can inject SQL",
-                                       "pass values as query parameters (?, $1); check identifiers against a fixed allow-list",
-                                       lines[idx] if idx < len(lines) else ""))
+                    out.append(
+                        Finding(
+                            rel,
+                            node.lineno,
+                            "py/fstring-sql",
+                            lvl,
+                            "an f-string builds SQL, so values can inject SQL",
+                            "pass values as query parameters (?, $1); check identifiers against a fixed allow-list",
+                            lines[idx] if idx < len(lines) else "",
+                        )
+                    )
     return out
 
 
@@ -535,10 +633,8 @@ def resolve_tool(name: str) -> list[str] | None:
         for cand in (d / name, d / f"{name}.exe"):
             if cand.exists():
                 return [str(cand)]
-    if name in ("ruff", "sqlfluff"):
-        import importlib.util
-        if importlib.util.find_spec(name):
-            return [sys.executable, "-m", name]
+    if name in ("ruff", "sqlfluff") and importlib.util.find_spec(name):
+        return [sys.executable, "-m", name]
     if name == "bash" and os.name == "nt":
         for cand in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files (x86)\Git\bin\bash.exe"):
             if Path(cand).exists():
@@ -555,14 +651,21 @@ INSTALL_HINT = {
 
 
 def missing_tool(cfg: Config, tool: str, why: str) -> Finding:
-    return Finding(tool, 0, "tool/missing", cfg.level("tool/missing"),
-                   f"{tool} is required to check {why} but is not installed",
-                   INSTALL_HINT.get(tool, f"install {tool}"), tool)
+    return Finding(
+        tool,
+        0,
+        "tool/missing",
+        cfg.level("tool/missing"),
+        f"{tool} is required to check {why} but is not installed",
+        INSTALL_HINT.get(tool, f"install {tool}"),
+        tool,
+    )
 
 
 def run(cmd: list[str], cwd: Path, timeout: int = 300) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout)
+    return subprocess.run(
+        cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False
+    )
 
 
 def line_of(cfg: Config, rel: str, n: int) -> str:
@@ -586,12 +689,29 @@ def check_ruff(cfg: Config, rels: list[str]) -> list[Finding]:
             for d in json.loads(r.stdout or "[]"):
                 rel = Path(d["filename"]).resolve().relative_to(cfg.root.resolve()).as_posix()
                 ln = d.get("location", {}).get("row", 1)
-                out.append(Finding(rel, ln, "python/ruff", lvl, f"{d['code']} {d['message']}",
-                                   "ruff check --fix " + rel if d.get("fix") else "edit the line as the message says",
-                                   line_of(cfg, rel, ln)))
+                out.append(
+                    Finding(
+                        rel,
+                        ln,
+                        "python/ruff",
+                        lvl,
+                        f"{d['code']} {d['message']}",
+                        "ruff check --fix " + rel if d.get("fix") else "edit the line as the message says",
+                        line_of(cfg, rel, ln),
+                    )
+                )
         except (json.JSONDecodeError, ValueError, KeyError):
             if r.returncode not in (0, 1):
-                out.append(Finding("ruff", 0, "python/ruff", lvl, f"ruff failed: {r.stderr.strip()[:300]}", "run ruff check by hand"))
+                out.append(
+                    Finding(
+                        "ruff",
+                        0,
+                        "python/ruff",
+                        lvl,
+                        f"ruff failed: {r.stderr.strip()[:300]}",
+                        "run ruff check by hand",
+                    )
+                )
     lvl = cfg.level("python/ruff-format")
     if lvl != "off":
         r = run([*ruff, "format", "--check", *rels], cfg.root)
@@ -615,11 +735,28 @@ def check_sqlfluff(cfg: Config, rels: list[str]) -> list[Finding]:
             rel = Path(f["filepath"]).as_posix()
             for v in f.get("violations", []):
                 ln = v.get("start_line_no") or v.get("line_no") or 1
-                out.append(Finding(rel, ln, "sql/sqlfluff", lvl, f"{v.get('code')} {v.get('description')}",
-                                   f"sqlfluff fix --dialect {cfg.sql_dialect} {rel}", line_of(cfg, rel, ln)))
+                out.append(
+                    Finding(
+                        rel,
+                        ln,
+                        "sql/sqlfluff",
+                        lvl,
+                        f"{v.get('code')} {v.get('description')}",
+                        f"sqlfluff fix --dialect {cfg.sql_dialect} {rel}",
+                        line_of(cfg, rel, ln),
+                    )
+                )
     except (json.JSONDecodeError, KeyError):
-        out.append(Finding("sqlfluff", 0, "sql/sqlfluff", lvl, f"sqlfluff failed: {(r.stderr or r.stdout).strip()[:300]}",
-                           "run sqlfluff lint by hand"))
+        out.append(
+            Finding(
+                "sqlfluff",
+                0,
+                "sql/sqlfluff",
+                lvl,
+                f"sqlfluff failed: {(r.stderr or r.stdout).strip()[:300]}",
+                "run sqlfluff lint by hand",
+            )
+        )
     return out
 
 
@@ -639,8 +776,17 @@ def check_shell(cfg: Config, rels: list[str]) -> list[Finding]:
                     for ln_txt in (r.stderr.strip() or "syntax error").splitlines():
                         m = re.search(r"line (\d+):\s*(.+)$", ln_txt)
                         ln = int(m.group(1)) if m else 1
-                        out.append(Finding(rel, ln, "shell/syntax", lvl, (m.group(2) if m else ln_txt).strip(),
-                                           "fix the bash syntax error", line_of(cfg, rel, ln)))
+                        out.append(
+                            Finding(
+                                rel,
+                                ln,
+                                "shell/syntax",
+                                lvl,
+                                (m.group(2) if m else ln_txt).strip(),
+                                "fix the bash syntax error",
+                                line_of(cfg, rel, ln),
+                            )
+                        )
     lvl = cfg.level("shell/shellcheck")
     if lvl != "off" and cfg.shellcheck:
         sc = resolve_tool("shellcheck")
@@ -648,13 +794,22 @@ def check_shell(cfg: Config, rels: list[str]) -> list[Finding]:
             out.append(missing_tool(cfg, "shellcheck", "shell scripts"))
         else:
             r = run([*sc, "--format=gcc", *rels], cfg.root, 120)
-            for m in re.finditer(r"^(.+?):(\d+):\d+:\s*(error|warning|note):\s*(.+)$", r.stdout, re.M):
+            for m in re.finditer(r"^(.+?):(\d+):\d+:\s*(error|warning|note):\s*(.+)$", r.stdout, re.MULTILINE):
                 if m.group(3) == "note":
                     continue
                 rel = Path(m.group(1)).as_posix()
                 ln = int(m.group(2))
-                out.append(Finding(rel, ln, "shell/shellcheck", lvl, m.group(4).strip(),
-                                   "see the SC code at https://www.shellcheck.net/wiki/", line_of(cfg, rel, ln)))
+                out.append(
+                    Finding(
+                        rel,
+                        ln,
+                        "shell/shellcheck",
+                        lvl,
+                        m.group(4).strip(),
+                        "see the SC code at https://www.shellcheck.net/wiki/",
+                        line_of(cfg, rel, ln),
+                    )
+                )
     return out
 
 
@@ -699,8 +854,17 @@ def run_extras(cfg: Config, rels: list[str] | None) -> list[Finding]:
                 if m:
                     out.append(Finding(m.group(1), int(m.group(2)), rule, lvl, m.group(3).strip(), "", m.group(3)))
             if not any(f.rule == rule for f in out):
-                out.append(Finding(" ".join(e.command), 0, rule, lvl,
-                                   f"exited {r.returncode}: " + " | ".join(body[-5:])[:600], "run it by hand and fix what it reports", "exit"))
+                out.append(
+                    Finding(
+                        " ".join(e.command),
+                        0,
+                        rule,
+                        lvl,
+                        f"exited {r.returncode}: " + " | ".join(body[-5:])[:600],
+                        "run it by hand and fix what it reports",
+                        "exit",
+                    )
+                )
     return out
 
 
@@ -709,23 +873,28 @@ def run_extras(cfg: Config, rels: list[str] | None) -> list[Finding]:
 
 def git_files(root: Path) -> list[str]:
     try:
-        r = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root,
-                           capture_output=True, check=True)
+        r = subprocess.run(
+            ["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root, capture_output=True, check=True
+        )
         return [p for p in r.stdout.decode("utf-8", "replace").split("\0") if p]
     except (subprocess.CalledProcessError, FileNotFoundError):
         return [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()]
 
 
 def staged_files(root: Path) -> list[str]:
-    r = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"], cwd=root,
-                       capture_output=True, check=True)
+    r = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
+        cwd=root,
+        capture_output=True,
+        check=True,
+    )
     return [p for p in r.stdout.decode("utf-8", "replace").split("\0") if p]
 
 
 def to_rel(root: Path, p: str) -> str | None:
     pp = Path(p)
     if not pp.is_absolute():
-        pp = (Path.cwd() / pp)
+        pp = Path.cwd() / pp
     try:
         return pp.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
@@ -738,9 +907,17 @@ def check_files(cfg: Config, rels: list[str], full: bool) -> list[Finding]:
     if cfg.private and lvl != "off":
         for rel in rels:
             if matches(rel, cfg.private):
-                findings.append(Finding(rel, 0, "data/private-path", lvl,
-                                        "a private file is tracked or about to be committed",
-                                        f"git rm --cached {rel} and add it to .gitignore", rel))
+                findings.append(
+                    Finding(
+                        rel,
+                        0,
+                        "data/private-path",
+                        lvl,
+                        "a private file is tracked or about to be committed",
+                        f"git rm --cached {rel} and add it to .gitignore",
+                        rel,
+                    )
+                )
     py, sql, sh = [], [], []
     for rel in rels:
         if not cfg.in_scope(rel):
@@ -798,16 +975,21 @@ def apply_waivers(cfg: Config, findings: list[Finding], use_baseline: bool) -> t
 
 def head_findings(cfg: Config) -> list[Finding]:
     """Findings in the committed tree (HEAD), so the baseline also covers what CI sees."""
-    import io
-    import tarfile
-    import tempfile
 
     def in_head(path: str) -> bool:
-        return subprocess.run(["git", "cat-file", "-e", f"HEAD:{path}"], cwd=cfg.root,
-                              capture_output=True).returncode == 0
+        return (
+            subprocess.run(
+                ["git", "cat-file", "-e", f"HEAD:{path}"], cwd=cfg.root, capture_output=True, check=False
+            ).returncode
+            == 0
+        )
 
-    if subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=cfg.root,
-                      capture_output=True).returncode != 0:
+    if (
+        subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=cfg.root, capture_output=True, check=False
+        ).returncode
+        != 0
+    ):
         return []  # no commits yet
     specs: set[str] = set()
     for g in cfg.include:
@@ -819,11 +1001,24 @@ def head_findings(cfg: Config) -> list[Finding]:
             break
         specs.add(prefix)
     if "." not in specs:
-        specs |= {f for f in ("pyproject.toml", "ruff.toml", ".ruff.toml", ".sqlfluff", "setup.cfg", "tox.ini",
-                              ".gitignore", "package.json") if in_head(f)}
+        specs |= {
+            f
+            for f in (
+                "pyproject.toml",
+                "ruff.toml",
+                ".ruff.toml",
+                ".sqlfluff",
+                "setup.cfg",
+                "tox.ini",
+                ".gitignore",
+                "package.json",
+            )
+            if in_head(f)
+        }
         specs |= {t for t in cfg.token_files if in_head(t)}
-    r = subprocess.run(["git", "archive", "--format=tar", "HEAD", "--", *sorted(specs)], cwd=cfg.root,
-                       capture_output=True)
+    r = subprocess.run(
+        ["git", "archive", "--format=tar", "HEAD", "--", *sorted(specs)], cwd=cfg.root, capture_output=True, check=False
+    )
     if r.returncode != 0:
         return []
     with tempfile.TemporaryDirectory() as td:
@@ -859,8 +1054,8 @@ def write_baseline(cfg: Config, *runs: list[Finding]) -> int:
         by_rule[rule_of[fp]] = by_rule.get(rule_of[fp], 0) + n
     data = {
         "about": "Known debt recorded by design_lint.py --baseline, from the working copy and from HEAD. "
-                 "Each entry lets one existing finding through; new findings still fail. "
-                 "Shrink it, never grow it by hand.",
+        "Each entry lets one existing finding through; new findings still fail. "
+        "Shrink it, never grow it by hand.",
         "version": VERSION,
         "by_rule": dict(sorted(by_rule.items())),
         "findings": dict(sorted(counts.items())),
@@ -873,14 +1068,21 @@ def write_baseline(cfg: Config, *runs: list[Finding]) -> int:
 
 # Finds a real Python 3.11+ (on Windows `python3` can be the Store stub).
 PY_FIND = """for c in python3 python py; do
-  if command -v "$c" >/dev/null 2>&1 && "$c" -c "import sys; sys.exit(sys.version_info < (3, 11))" 2>/dev/null; then PY=$c; break; fi
+  if command -v "$c" >/dev/null 2>&1 &&
+    "$c" -c "import sys; sys.exit(sys.version_info < (3, 11))" 2>/dev/null; then PY=$c; break; fi
 done
 [ -n "$PY" ] || { echo "design-lint: Python 3.11+ not found, commit blocked" >&2; exit 1; }
 """
-PRE_COMMIT = "#!/bin/sh\n# design-lint: block commits with lint violations (design_lint.py --install)\n" + PY_FIND + \
-    "exec \"$PY\" tools/design-lint/design_lint.py --staged\n"
-APPEND = "\n# design-lint (added by design_lint.py --install)\n" + PY_FIND + \
-    "\"$PY\" tools/design-lint/design_lint.py --staged || exit 1\n"
+PRE_COMMIT = (
+    "#!/bin/sh\n# design-lint: block commits with lint violations (design_lint.py --install)\n"
+    + PY_FIND
+    + 'exec "$PY" tools/design-lint/design_lint.py --staged\n'
+)
+APPEND = (
+    "\n# design-lint (added by design_lint.py --install)\n"
+    + PY_FIND
+    + '"$PY" tools/design-lint/design_lint.py --staged || exit 1\n'
+)
 
 
 def install(root: Path) -> int:
@@ -897,10 +1099,8 @@ def install(root: Path) -> int:
             pc.write_text(body + "\n" + APPEND, encoding="utf-8", newline="\n")
     elif not pc.exists():
         pc.write_text(PRE_COMMIT, encoding="utf-8", newline="\n")
-    try:
-        os.chmod(pc, 0o755)
-    except OSError:
-        pass
+    with contextlib.suppress(OSError):
+        os.chmod(pc, 0o755)  # noqa: S103 a git hook must be executable
     subprocess.run(["git", "config", "core.hooksPath", ".githooks"], cwd=root, check=True)
     print(f"design-lint: git hooks at {hooks.relative_to(root).as_posix()} (core.hooksPath set)")
     return 0
@@ -962,7 +1162,7 @@ def main(argv: list[str]) -> int:
         if not rel or not cfg.in_scope(rel):
             return 0
         rels = [rel]
-    elif hook == "stop" or "--ci" in flags or "--baseline" in flags or not args and "--staged" not in flags:
+    elif hook == "stop" or "--ci" in flags or "--baseline" in flags or (not args and "--staged" not in flags):
         rels, full = git_files(root), True
     elif "--staged" in flags:
         rels = staged_files(root)
@@ -1001,9 +1201,11 @@ def main(argv: list[str]) -> int:
     n_files = len({f.path for f in failing})
     print(f"design-lint: {len(failing)} violation(s) in {n_files} file(s){known_note}", file=stream)
     if hook == "stop":
-        print("design-lint: you cannot finish with violations. Fix each one, or if it is deliberate, "
-              "add `design-lint: ignore <rule-id> <reason>` on that line. If a tool is missing, install it.",
-              file=stream)
+        print(
+            "design-lint: you cannot finish with violations. Fix each one, or if it is deliberate, "
+            "add `design-lint: ignore <rule-id> <reason>` on that line. If a tool is missing, install it.",
+            file=stream,
+        )
     elif hook == "edit":
         print("design-lint: fix these in the file you just edited before moving on.", file=stream)
     elif "--staged" in flags:
