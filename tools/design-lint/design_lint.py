@@ -484,6 +484,7 @@ def check_ui(cfg: Config, rel: str, lines: list[str]) -> list[Finding]:
 # A SQL verb followed later by a clause word: "SELECT ... FROM", "UPDATE ... SET",
 # "INSERT INTO", "DELETE FROM", "CREATE TABLE", "DROP TABLE", "ALTER TABLE".
 SQL_VERB = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)\b", re.I)
+PLACEHOLDER_NAME = re.compile(r"placeholder|qmarks|marks$|^ph$|^qs$", re.I)
 SQL_CLAUSE = re.compile(r"\b(FROM|INTO|SET|TABLE|VIEW|INDEX|WHERE)\b", re.I)
 
 
@@ -503,6 +504,9 @@ def check_python(cfg: Config, rel: str, text: str, lines: list[str]) -> list[Fin
         return out
     for node in ast.walk(tree):
         if isinstance(node, ast.JoinedStr) and any(isinstance(v, ast.FormattedValue) for v in node.values):
+            exprs = [v.value for v in node.values if isinstance(v, ast.FormattedValue)]
+            if all(isinstance(e, ast.Name) and PLACEHOLDER_NAME.search(e.id) for e in exprs):
+                continue  # `IN ({placeholders})` built from "?" marks: values still go as parameters
             const = "".join(v.value for v in node.values if isinstance(v, ast.Constant) and isinstance(v.value, str))
             verb = SQL_VERB.search(const)
             if verb and SQL_CLAUSE.search(const, verb.end()):
@@ -748,7 +752,7 @@ def check_files(cfg: Config, rels: list[str], full: bool) -> list[Finding]:
         if ext not in UI_EXT | PY_EXT | SQL_EXT | SH_EXT and not cfg.custom:
             continue
         try:
-            text = path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8-sig")
         except (UnicodeDecodeError, OSError):
             continue
         lines = text.splitlines()
@@ -792,22 +796,77 @@ def apply_waivers(cfg: Config, findings: list[Finding], use_baseline: bool) -> t
     return kept, known
 
 
-def write_baseline(cfg: Config, findings: list[Finding]) -> None:
+def head_findings(cfg: Config) -> list[Finding]:
+    """Findings in the committed tree (HEAD), so the baseline also covers what CI sees."""
+    import io
+    import tarfile
+    import tempfile
+
+    def in_head(path: str) -> bool:
+        return subprocess.run(["git", "cat-file", "-e", f"HEAD:{path}"], cwd=cfg.root,
+                              capture_output=True).returncode == 0
+
+    if subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=cfg.root,
+                      capture_output=True).returncode != 0:
+        return []  # no commits yet
+    specs: set[str] = set()
+    for g in cfg.include:
+        prefix = re.split(r"[*?{]", g, maxsplit=1)[0].rstrip("/")
+        while prefix and not in_head(prefix):
+            prefix = prefix.rsplit("/", 1)[0] if "/" in prefix else ""
+        if not prefix:
+            specs = {"."}
+            break
+        specs.add(prefix)
+    if "." not in specs:
+        specs |= {f for f in ("pyproject.toml", "ruff.toml", ".ruff.toml", ".sqlfluff", "setup.cfg", "tox.ini",
+                              ".gitignore", "package.json") if in_head(f)}
+        specs |= {t for t in cfg.token_files if in_head(t)}
+    r = subprocess.run(["git", "archive", "--format=tar", "HEAD", "--", *sorted(specs)], cwd=cfg.root,
+                       capture_output=True)
+    if r.returncode != 0:
+        return []
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tf:
+            tf.extractall(tmp, filter="data")
+        shutil.copyfile(cfg.root / CONFIG_NAME, tmp / CONFIG_NAME)
+        for t in cfg.token_files:
+            if not (tmp / t).exists() and (cfg.root / t).exists():
+                (tmp / t).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(cfg.root / t, tmp / t)
+        subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
+        hcfg = load_config(tmp)
+        return check_files(hcfg, git_files(tmp), full=True)
+
+
+def write_baseline(cfg: Config, *runs: list[Finding]) -> int:
+    """Record findings as known debt. Across runs (working copy, HEAD) keep the most of each."""
     counts: dict[str, int] = {}
+    rule_of: dict[str, str] = {}
+    for findings in runs:
+        run_counts: dict[str, int] = {}
+        for f in findings:
+            if f.rule == "tool/missing" or f"{f.path}:{f.line} {f.rule}" in cfg.waivers:
+                continue
+            fp = f.fingerprint()
+            run_counts[fp] = run_counts.get(fp, 0) + 1
+            rule_of[fp] = f.rule
+        for fp, n in run_counts.items():
+            counts[fp] = max(counts.get(fp, 0), n)
     by_rule: dict[str, int] = {}
-    for f in findings:
-        if f.rule == "tool/missing":
-            continue
-        counts[f.fingerprint()] = counts.get(f.fingerprint(), 0) + 1
-        by_rule[f.rule] = by_rule.get(f.rule, 0) + 1
+    for fp, n in counts.items():
+        by_rule[rule_of[fp]] = by_rule.get(rule_of[fp], 0) + n
     data = {
-        "about": "Known debt recorded by design_lint.py --baseline. Each entry lets one existing "
-                 "finding through; new findings still fail. Shrink it, never grow it by hand.",
+        "about": "Known debt recorded by design_lint.py --baseline, from the working copy and from HEAD. "
+                 "Each entry lets one existing finding through; new findings still fail. "
+                 "Shrink it, never grow it by hand.",
         "version": VERSION,
         "by_rule": dict(sorted(by_rule.items())),
         "findings": dict(sorted(counts.items())),
     }
     cfg.baseline_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return sum(counts.values())
 
 
 # --------------------------------------------------------------------------- install
@@ -921,8 +980,7 @@ def main(argv: list[str]) -> int:
         return 1
 
     if "--baseline" in flags:
-        write_baseline(cfg, findings)
-        n = sum(1 for f in findings if f.rule != "tool/missing")
+        n = write_baseline(cfg, findings, head_findings(cfg))
         print(f"design-lint: baseline written, {n} known finding(s) in {cfg.baseline_path.name}")
         missing = [f for f in findings if f.rule == "tool/missing"]
         for f in missing:
