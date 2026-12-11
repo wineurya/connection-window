@@ -111,6 +111,7 @@ def write_parquet(csv_path: Path, parquet_path: Path) -> None:
     types = ", ".join(f"'{column}': '{type_}'" for column, type_ in RAW_TYPES.items())
     part = parquet_path.with_name(parquet_path.name + ".part")
     duckdb.execute(
+        # design-lint: ignore py/fstring-sql paths are ours; COPY TO takes no parameter
         f"copy (select * from read_csv('{csv_path.as_posix()}', header = true, "
         f"types = {{{types}}})) to '{part.as_posix()}' (format parquet, compression zstd)"
     )

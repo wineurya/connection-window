@@ -8,8 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "lint:design": "node ../check/check.mjs --web-only",
-    "lint": "node ../check/check.mjs"
+    "lint:design": "python ../tools/design-lint/design_lint.py ../web",
+    "lint": "python ../tools/design-lint/design_lint.py"
   },
   "dependencies": {
     "react": "^19.3.1",
