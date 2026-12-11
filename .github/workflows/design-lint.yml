@@ -1,0 +1,25 @@
+name: design-lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  design-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install lint tools
+        run: python -m pip install --quiet ruff sqlfluff shellcheck-py
+      - name: design-lint
+        run: python tools/design-lint/design_lint.py --ci

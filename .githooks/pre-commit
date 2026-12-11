@@ -1,0 +1,7 @@
+#!/bin/sh
+# design-lint: block commits with lint violations (design_lint.py --install)
+for c in python3 python py; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "import sys; sys.exit(sys.version_info < (3, 11))" 2>/dev/null; then PY=$c; break; fi
+done
+[ -n "$PY" ] || { echo "design-lint: Python 3.11+ not found, commit blocked" >&2; exit 1; }
+exec "$PY" tools/design-lint/design_lint.py --staged

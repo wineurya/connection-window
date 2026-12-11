@@ -2,13 +2,16 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": [".claude/hooks/lint.mjs"],
-            "timeout": 30
+            "command": "python",
+            "args": [
+              "-c",
+              "import os,runpy,sys;d=os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd();sys.argv=['design_lint.py','--hook','edit'];runpy.run_path(os.path.join(d,'tools','design-lint','design_lint.py'),run_name='__main__')"
+            ],
+            "timeout": 60
           }
         ]
       }
@@ -18,9 +21,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": [".claude/hooks/lint.mjs"],
-            "timeout": 120
+            "command": "python",
+            "args": [
+              "-c",
+              "import os,runpy,sys;d=os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd();sys.argv=['design_lint.py','--hook','stop'];runpy.run_path(os.path.join(d,'tools','design-lint','design_lint.py'),run_name='__main__')"
+            ],
+            "timeout": 300
           }
         ]
       }

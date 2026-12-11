@@ -1,0 +1,21 @@
+# design-lint: the rules this repo enforces. Checker: tools/design-lint/design_lint.py
+# Runs after every Claude edit, before Claude finishes, on git commit, and in CI.
+
+[lint]
+include = ["web/**", "pipeline/**"]
+exclude = ["pipeline/data/**", "pipeline/fixtures/**"]
+ui = ["web/**"]
+
+[tokens]
+# Raw colours live only here; everything else uses var(--...).
+files = ["web/src/index.css"]
+
+[rules]
+"copy/dash" = "error"
+
+[python]
+paths = ["pipeline/**"]
+
+[sql]
+paths = ["pipeline/sql/**"]
+dialect = "duckdb"
