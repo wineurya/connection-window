@@ -15,6 +15,13 @@ Core rules (level per repo in [rules]; "error" blocks commit, CI and Claude):
   motion/ease-in        `ease-in` on UI (use ease-out or ease-in-out)
   surface/gradient      any CSS gradient                       (off by default)
   copy/dash             em or en dashes in UI files            (off by default)
+  prose/dash            em dashes in markdown (a comma, colon, period or parentheses reads better)
+  prose/stock-word      stock AI words: delve, tapestry, testament, seamless, pivotal...
+  prose/throat-clearing "Here's the thing", "Let that sink in", "It's worth noting"...
+  prose/contrast        "not just X, but Y" / "it's not X, it's Y"
+  prose/filler          filler adverbs: actually, simply, truly, genuinely...
+                        (prose rules cover [prose] paths, by default every .md / .mdx;
+                         fenced code, inline code and URLs are skipped)
   py/syntax             Python that does not compile
   py/fstring-sql        an f-string building SQL (injection risk)
   python/ruff           ruff check                (tool required, never skipped)
@@ -90,6 +97,7 @@ STYLE_EXT = {".css", ".scss", ".sass", ".less"}
 PY_EXT = {".py"}
 SQL_EXT = {".sql"}
 SH_EXT = {".sh", ".bash"}
+PROSE_EXT = {".md", ".mdx", ".markdown"}
 
 DEFAULT_EXCLUDE = [
     "**/node_modules/**",
@@ -117,6 +125,11 @@ CORE_RULES = {
     "motion/ease-in": "error",
     "surface/gradient": "off",
     "copy/dash": "off",
+    "prose/dash": "error",
+    "prose/stock-word": "error",
+    "prose/throat-clearing": "error",
+    "prose/contrast": "error",
+    "prose/filler": "error",
     "py/syntax": "error",
     "py/fstring-sql": "error",
     "python/ruff": "error",
@@ -258,6 +271,21 @@ class Config:
         sh = data.get("shell", {})
         self.sh_paths: list[str] = sh.get("paths", ["**"])
         self.shellcheck = sh.get("shellcheck", True)
+        prose = data.get("prose", {})
+        self.prose_paths: list[str] = prose.get("paths", ["**/*.md", "**/*.mdx"])
+        self.prose_exclude: list[str] = prose.get(
+            "exclude",
+            [
+                "**/CHANGELOG.md",
+                "**/LICENSE*",
+                "**/vendor/**",
+                "**/.agents/**",
+                "**/.claude/skills/**",
+                "**/skills/**/SKILL.md",
+            ],
+        )
+        self.prose_allow = {w.lower() for w in prose.get("allow_words", [])}
+        self.prose_extra = [w.lower() for w in prose.get("extra_words", [])]
 
         self.custom: list[CustomRule] = []
         for r in data.get("rule", []):
@@ -300,7 +328,17 @@ class Config:
         return self.levels.get(rule, "error")
 
     def in_scope(self, rel: str) -> bool:
-        return matches(rel, self.include) and not matches(rel, self.exclude)
+        if matches(rel, self.exclude):
+            return False
+        return matches(rel, self.include) or self.is_prose(rel)
+
+    def is_prose(self, rel: str) -> bool:
+        """Markdown has its own scope ([prose] paths), so a root README is checked too."""
+        return (
+            Path(rel).suffix.lower() in PROSE_EXT
+            and matches(rel, self.prose_paths)
+            and not matches(rel, self.prose_exclude)
+        )
 
     def _resolve_token_files(self) -> list[str]:
         out: list[str] = []
@@ -813,6 +851,151 @@ def check_shell(cfg: Config, rels: list[str]) -> list[Finding]:
     return out
 
 
+# --------------------------------------------------------------------------- prose
+# The checkable part of the humanizer / stop-slop / no-ai-slop skills. Taste stays with the skills.
+
+STOCK_WORDS = [
+    "delve",
+    "delves",
+    "delved",
+    "delving",
+    "tapestry",
+    "testament",
+    "seamless",
+    "seamlessly",
+    "pivotal",
+    "intricate",
+    "intricacies",
+    "meticulous",
+    "meticulously",
+    "showcase",
+    "showcases",
+    "showcased",
+    "showcasing",
+    "underscore",
+    "underscores",
+    "underscored",
+    "bolster",
+    "bolstered",
+    "garner",
+    "garnered",
+    "vibrant",
+    "game-changer",
+    "game-changing",
+    "cutting-edge",
+    "best-in-class",
+    "world-class",
+    "leverage",
+    "leverages",
+    "leveraged",
+    "leveraging",
+    "deep dive",
+    "lean into",
+    "double down",
+    "circle back",
+    "moving forward",
+    "interplay",
+    "realm",
+    "embark",
+    "embarks",
+]
+THROAT_CLEARING = re.compile(
+    r"\b(here'?s the thing|here'?s (?:what|why|how|this|that)\b|let me be clear|the truth is|"
+    r"the uncomfortable truth|it turns out|let that sink in|make no mistake|full stop\.|"
+    r"it'?s worth noting|it is worth noting|at its core|at the end of the day|in today'?s)\b",
+    re.IGNORECASE,
+)
+CONTRAST = re.compile(
+    r"\bnot (?:just|only|merely|simply) [^.;:!?]{1,80}?,? but\b"
+    r"|\b(?:it'?s|it is|this is|that'?s|isn'?t|is not) not [^.;:!?]{1,60}?[,;] (?:it'?s|it is|but)\b"
+    r"|\b(?:isn'?t|is not|aren'?t|are not) [^.;:!?]{1,60}?[,;] (?:it'?s|it is|they'?re|they are)\b",
+    re.IGNORECASE,
+)
+FILLER = [
+    "actually",
+    "simply",
+    "truly",
+    "genuinely",
+    "honestly",
+    "literally",
+    "fundamentally",
+    "inherently",
+    "interestingly",
+    "importantly",
+    "crucially",
+    "really",
+]
+INLINE_CODE = re.compile(r"`[^`]*`")
+URL_OR_LINK = re.compile(r"\]\([^)]*\)|https?://\S+|<[^>]+>")
+SPACED_EN_DASH = re.compile(r"\s\u2013\s")
+# A word in quotes is mentioned, not used: "delve" in a style guide is fine.
+QUOTED = re.compile(r"\"[^\"\n]{1,80}\"|\u201c[^\u201d\n]{1,80}\u201d")
+
+
+def word_re(words: list[str]) -> re.Pattern | None:
+    if not words:
+        return None
+    alts = sorted({re.escape(w).replace(r"\ ", r"\s+") for w in words}, key=len, reverse=True)
+    return re.compile(r"(?<![\w-])(" + "|".join(alts) + r")(?![\w-])", re.IGNORECASE)
+
+
+def check_prose(cfg: Config, rel: str, lines: list[str]) -> list[Finding]:
+    out: list[Finding] = []
+    stock = word_re([w for w in STOCK_WORDS + cfg.prose_extra if w not in cfg.prose_allow])
+    filler = word_re([w for w in FILLER if w not in cfg.prose_allow])
+
+    def add(i: int, rule: str, msg: str, fix: str) -> None:
+        lvl = cfg.level(rule)
+        if lvl != "off" and not ignored(lines, i, rule):
+            out.append(Finding(rel, i + 1, rule, lvl, msg, fix, lines[i]))
+
+    in_fence = False
+    in_front = bool(lines) and lines[0].strip() == "---"
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if in_front:
+            if i > 0 and stripped == "---":
+                in_front = False
+            continue
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        # Code, comments and quotes (other people's words) are left alone.
+        if in_fence or line.startswith(("    ", "\t")) or stripped.startswith(("<!--", ">")):
+            continue
+        text = QUOTED.sub(" ", URL_OR_LINK.sub(" ", INLINE_CODE.sub(" ", line)))
+        if "\u2014" in text or SPACED_EN_DASH.search(text):
+            add(i, "prose/dash", "an em dash", "use a comma, colon, period or parentheses")
+        if stock:
+            for m in stock.finditer(text):
+                add(
+                    i,
+                    "prose/stock-word",
+                    f'"{m.group(1)}" is a stock AI word',
+                    "say the plain thing: use, show, important, smooth, explore",
+                )
+        m = THROAT_CLEARING.search(text)
+        if m:
+            add(
+                i,
+                "prose/throat-clearing",
+                f'"{m.group(1)}" clears the throat before the point',
+                "delete it and state the point",
+            )
+        m = CONTRAST.search(text)
+        if m:
+            add(
+                i,
+                "prose/contrast",
+                f'"{m.group(0).strip()}" sets up a not-X-but-Y contrast',
+                "state what it is, directly",
+            )
+        if filler:
+            for m in filler.finditer(text):
+                add(i, "prose/filler", f'"{m.group(1)}" is filler', "delete it")
+    return out
+
+
 def check_custom(cfg: Config, rel: str, lines: list[str]) -> list[Finding]:
     out: list[Finding] = []
     for r in cfg.custom:
@@ -926,7 +1109,7 @@ def check_files(cfg: Config, rels: list[str], full: bool) -> list[Finding]:
         if not path.is_file():
             continue
         ext = path.suffix.lower()
-        if ext not in UI_EXT | PY_EXT | SQL_EXT | SH_EXT and not cfg.custom:
+        if ext not in UI_EXT | PY_EXT | SQL_EXT | SH_EXT | PROSE_EXT and not cfg.custom:
             continue
         try:
             text = path.read_text(encoding="utf-8-sig")
@@ -935,6 +1118,8 @@ def check_files(cfg: Config, rels: list[str], full: bool) -> list[Finding]:
         lines = text.splitlines()
         if ext in UI_EXT and matches(rel, cfg.ui_include):
             findings += check_ui(cfg, rel, lines)
+        if cfg.is_prose(rel):
+            findings += check_prose(cfg, rel, lines)
         if ext in PY_EXT and matches(rel, cfg.py_paths):
             findings += check_python(cfg, rel, text, lines)
             py.append(rel)
